@@ -1,0 +1,15 @@
+{
+  "name": "@deepseek-ai/dsh-desktop-linux",
+  "version": "0.2.3-alpha.3",
+  "private": true,
+  "type": "module",
+  "description": "Linux Electron shell and .deb packaging for DeepSeek Harness.",
+  "scripts": {
+    "icons": "/usr/bin/python3 scripts/make-icons.py",
+    "dist": "node scripts/package-deb.mjs",
+    "clean": "rm -rf build dist"
+  },
+  "devDependencies": {
+    "electron": "^44.11.5"
+  }
+}

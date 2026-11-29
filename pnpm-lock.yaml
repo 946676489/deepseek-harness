@@ -1042,6 +1042,12 @@ importers:
         specifier: ^8.21.3
         version: 8.21.3
 
+  apps/desktop-linux:
+    devDependencies:
+      electron:
+        specifier: ^44.11.5
+        version: 44.11.5(supports-color@9.4.0)
+
   apps/desktop-publisher:
     dependencies:
       cos-nodejs-sdk-v5:
