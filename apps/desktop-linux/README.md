@@ -14,7 +14,7 @@ the macOS or Windows releases; `apps/desktop/` still owns those.
 | `opt/dsh-harness/shell/` | This package's Electron main process (`main.cjs`) |
 | `opt/dsh-harness/icons/` | macOS-style rounded icons at 1024 → 48 px |
 | `usr/bin/dsh-harness` | Launcher that starts Electron with the shell |
-| `usr/share/applications/dsh-harness.desktop` | Desktop entry (`StartupWMClass=dsh-harness`) |
+| `usr/share/applications/dsh-harness.desktop` | Desktop entry (`StartupWMClass=deepseek-harness`) |
 | `usr/share/icons/hicolor/<size>/apps/dsh-harness.png` | Icon-theme entries |
 | `usr/share/pixmaps/dsh-harness.png` | Window and fallback icon |
 
@@ -76,6 +76,11 @@ binary (`0755` → `4755`) and appends `dsh-harness.desktop` to `org.gnome.shell
 the user owning the graphical session — `SUDO_USER` when installed through sudo, otherwise the first
 `/run/user/<uid>/bus`. The pin is idempotent and is skipped when no graphical session is reachable
 (containers, CI, server installs). `postrm` removes the entry again.
+
+The desktop entry's `StartupWMClass` must match the class Electron reports on X11, which is derived
+from `productName` (`DeepSeek Harness` → `deepseek-harness`); Chromium's `--class` switch is ignored
+by Electron, so a mismatch shows the pinned launcher and the running window as two separate dock
+icons and hides "Add to Favorites" from the running window's context menu.
 
 Under Ubuntu's default `autohide`/`intellihide` dock behavior the icon is pinned but only appears
 when the pointer reaches the dock edge; packaging never changes those settings.

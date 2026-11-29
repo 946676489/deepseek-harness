@@ -15,6 +15,13 @@ const PACKAGE_ROOT = join(SCRIPTS, '..')
 const REPOSITORY_ROOT = join(PACKAGE_ROOT, '..', '..')
 
 const APP_ID = 'dsh-harness'
+const PRODUCT_NAME = 'DeepSeek Harness'
+/**
+ * The X11 `WM_CLASS` Electron actually reports. Electron derives it from `productName`
+ * (lowercased, spaces replaced by `-`) and ignores Chromium's `--class` switch, so GNOME only
+ * groups the running window with the dock launcher when the desktop entry advertises this class.
+ */
+const WM_CLASS = PRODUCT_NAME.toLowerCase().replace(/\s+/gu, '-')
 const PREFIX = '/opt/dsh-harness'
 const ELECTRON_LOCALES = new Set(['en-US.pak', 'zh-CN.pak'])
 
@@ -88,7 +95,7 @@ const shell = join(payload, 'shell')
 cpSync(join(PACKAGE_ROOT, 'src'), shell, { recursive: true })
 writeFileSync(join(shell, 'package.json'), `${JSON.stringify({
   name: APP_ID,
-  productName: 'DeepSeek Harness',
+  productName: PRODUCT_NAME,
   version,
   main: 'main.cjs',
   private: true,
@@ -113,7 +120,7 @@ mkdirSync(join(stage, 'usr', 'bin'), { recursive: true })
 writeFileSync(join(stage, 'usr', 'bin', APP_ID), `#!/bin/sh
 set -eu
 export DSH_PREFIX=${PREFIX}
-exec ${PREFIX}/electron/electron --class=${APP_ID} ${PREFIX}/shell "$@"
+exec ${PREFIX}/electron/electron --class=${WM_CLASS} ${PREFIX}/shell "$@"
 `, { mode: 0o755 })
 chmodSync(join(stage, 'usr', 'bin', APP_ID), 0o755)
 
@@ -123,12 +130,12 @@ Type=Application
 Name=DeepSeek Harness
 GenericName=AI Agent Harness
 Comment=DeepSeek Harness 智能体工作台
-Exec=${PREFIX}/electron/electron --class=${APP_ID} ${PREFIX}/shell %U
+Exec=${PREFIX}/electron/electron --class=${WM_CLASS} ${PREFIX}/shell %U
 Icon=${APP_ID}
 Terminal=false
 Categories=Development;Utility;
 StartupNotify=true
-StartupWMClass=${APP_ID}
+StartupWMClass=${WM_CLASS}
 `)
 
 // 6. Maintainer scripts: sandbox permissions, dock pinning, and its removal.
