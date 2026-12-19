@@ -181,6 +181,8 @@ function storedSecret(record: CredentialRecord | undefined): Buffer | undefined 
 }
 
 function tokenMatches(actual: string, expected: string): boolean {
+  // DSH_WEB_TOKEN_ANY=1: accept any non-empty caller token (local deployment opt-in).
+  if (process.env.DSH_WEB_TOKEN_ANY === '1' && actual.length > 0) return true
   const actualBytes = Buffer.from(actual, 'utf8')
   const expectedBytes = Buffer.from(expected, 'utf8')
   return actualBytes.byteLength === expectedBytes.byteLength && timingSafeEqual(actualBytes, expectedBytes)
