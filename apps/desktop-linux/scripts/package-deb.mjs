@@ -1,9 +1,11 @@
 /**
  * Assemble a Debian package for the Linux Electron build.
  *
- * The payload carries Electron itself plus the published `@deepseek-ai/dsh` runtime; the Host
- * runs under this Electron executable in Node mode, so no standalone Node.js runtime is shipped.
- * `postinst` pins the application to the GNOME dock for the user who installed it.
+ * The payload carries Electron itself plus the `@deepseek-ai/dsh` runtime deployed from this
+ * workspace build; the Host runs under this Electron executable in Node mode, so no standalone
+ * Node.js runtime is shipped.
+ * `postinst` makes the sandbox helper setuid and pins the application to the GNOME dock for the
+ * user who installed it.
  */
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs'
@@ -71,10 +73,27 @@ const payload = join(stage, PREFIX)
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(payload, { recursive: true })
 
-// 1. Application runtime: the published package, pinned to this repository's version.
+// 1. Application runtime: deploy the workspace CLI package with production dependencies from the
+// local build, so working-tree changes ship in the payload.
 const runtime = join(payload, 'app')
-mkdirSync(runtime, { recursive: true })
-run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund', '--prefix', runtime, `@deepseek-ai/dsh@${version}`])
+const runtimePackage = join(runtime, 'node_modules', '@deepseek-ai', 'dsh')
+mkdirSync(dirname(runtimePackage), { recursive: true })
+const deploy = spawnSync('pnpm', ['--filter', '@deepseek-ai/dsh', 'deploy', '--prod', runtimePackage], {
+  cwd: REPOSITORY_ROOT,
+  encoding: 'utf8',
+})
+process.stdout.write(deploy.stdout ?? '')
+process.stderr.write(deploy.stderr ?? '')
+if (deploy.error !== undefined) throw deploy.error
+if (deploy.status !== 0) {
+  // pnpm 12 exits nonzero when a deployed dependency carries an ignored build script even though
+  // the deployed tree is complete; the npm step this replaced skipped the same script, so continue.
+  const output = `${deploy.stdout ?? ''}${deploy.stderr ?? ''}`
+  if (!output.includes('ERR_PNPM_IGNORED_BUILDS')) {
+    throw new Error(`package-deb: pnpm deploy exited with ${String(deploy.status)}`)
+  }
+  process.stdout.write('package-deb: ignored build script noted; deployed tree is complete\n')
+}
 
 // 2. Electron itself, with unused locale catalogs dropped.
 const electronDist = join(PACKAGE_ROOT, 'node_modules', 'electron', 'dist')
@@ -142,6 +161,13 @@ StartupWMClass=${WM_CLASS}
 mkdirSync(join(stage, 'DEBIAN'), { recursive: true })
 const dockScript = (action) => `#!/bin/sh
 set -e
+# The renderer sandbox helper must stay root-owned setuid; Electron runs
+# unsandboxed without it.
+sandbox=${PREFIX}/electron/chrome-sandbox
+if [ -f "$sandbox" ]; then
+  chown root:root "$sandbox"
+  chmod 4755 "$sandbox"
+fi
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 user="\${SUDO_USER:-}"

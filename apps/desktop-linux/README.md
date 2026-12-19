@@ -10,7 +10,7 @@ the macOS or Windows releases; `apps/desktop/` still owns those.
 | Path | Contents |
 |---|---|
 | `opt/dsh-harness/electron/` | Electron runtime (locale catalogs trimmed to `en-US`, `zh-CN`) |
-| `opt/dsh-harness/app/` | The `@deepseek-ai/dsh` runtime, installed with `npm install --omit=dev` |
+| `opt/dsh-harness/app/` | The `@deepseek-ai/dsh` runtime, deployed with `pnpm deploy` from the local workspace build |
 | `opt/dsh-harness/shell/` | This package's Electron main process (`main.cjs`) |
 | `opt/dsh-harness/icons/` | macOS-style rounded icons at 1024 → 48 px |
 | `usr/bin/dsh-harness` | Launcher that starts Electron with the shell |
@@ -29,8 +29,9 @@ and the shell's single window loads that URL.
 - Node.js matching `engines.node` in the repository root `package.json`, and the `pnpm` version
   `packageManager` pins — the repository's own toolchain is enough.
 - `dpkg-deb` and Python 3 with Pillow for icon rendering: `apt install dpkg-dev python3-pil`.
-- Network access for both the runtime `npm install` and Electron's binary download during the first
-  `pnpm install`. Behind a slow link set `ELECTRON_MIRROR` (see below).
+- Network access for the first `pnpm install`, for `pnpm deploy` store packages that are not yet
+  cached locally, and for Electron's binary download. Behind a slow link set `ELECTRON_MIRROR`
+  (see below).
 
 ## Build
 
