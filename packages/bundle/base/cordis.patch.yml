@@ -314,6 +314,9 @@
           danger-full-access:
             sandbox: danger-full-access
             approval: never
+          whitelist:
+            sandbox: workspace-write
+            approval: ask
 
     - id: shell-env
       name: '@deepseek-ai/dsh-shell-env'
