@@ -28,10 +28,10 @@ import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } 
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import type { ProcessJobHooks } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
+import { execHostBashRunners, withEscalationHint } from './exec-host.ts'
 
 /** The whitelist tier's preset key; the preset entry exports no value beyond the Loader's, so mirror it here. */
 const WHITELIST_PRESET = 'whitelist'
-import { execHostBashRunners, withEscalationHint } from './exec-host.ts'
 
 export const name = 'tool-bash'
 export const inject = ['tools', 'shell', 'systemPrompt', 'shellEnv', 'workingDirectory']
