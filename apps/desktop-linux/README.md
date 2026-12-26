@@ -48,6 +48,13 @@ pnpm run package:desktop:linux     # → apps/desktop-linux/dist/dsh-harness_<ve
 `dpkg-deb --build --root-owner-group -Zxz`. The staging tree lands in `apps/desktop-linux/build/deb/`
 and is safe to delete; both `build/` and `dist/` are ignored by git.
 
+Before `pnpm deploy --prod`, packaging computes the production workspace closure rooted at
+`@deepseek-ai/dsh` — regular dependencies, workspace `peerDependencies`, and optional workspace
+dependencies compatible with the target — and deploys that generated temporary manifest. A new
+workspace peer therefore enters the runtime automatically. After deployment, packaging scans the
+deployed tree and fails if any required `peerDependencies` entry cannot resolve inside the runtime,
+so an incomplete runtime fails the build instead of breaking plugin loading at startup.
+
 Prerelease versions use Debian's `~` sorting instead of `-`: `0.2.3-alpha.3` is packaged as
 `0.2.3~alpha.3`, because a Debian version may only contain `-` before the revision.
 
@@ -101,10 +108,6 @@ This expects a staged runtime at `apps/desktop-linux/build/deb/*/opt/dsh-harness
 
 ## Known limitations
 
-- The runtime payload is the published `@deepseek-ai/dsh@<version>` package, not this checkout's
-  build output. A `pnpm deploy --legacy --prod` tree is unusable as of 0.2.3-alpha.3: it omits
-  `@deepseek-ai/cordis-plugin-group`, so the CLI exits at startup with `ERR_MODULE_NOT_FOUND`.
-  Packaging workspace build output needs that dependency closure fixed first.
 - The shell shows only the Host window. Native Desktop features from `apps/desktop/` — tray,
   embedded platform views, auto-update, native menus — are not part of this package.
 - Only `amd64` is exercised here; `arm64` follows the same path but has not been built.

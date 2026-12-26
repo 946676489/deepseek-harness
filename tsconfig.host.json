@@ -22,6 +22,7 @@
     "apps/desktop-publisher/tests/**/*.ts",
     "apps/desktop/native/**/*.ts",
     "apps/desktop/tests/**/*.ts",
+    "apps/desktop-linux/tests/**/*.ts",
     "apps/desktop-host/tests/**/*.ts",
     "benchmarks/**/*.ts",
     "packages/*/*/tests/**/*.ts",

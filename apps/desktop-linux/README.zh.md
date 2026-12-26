@@ -37,6 +37,8 @@ pnpm run package:desktop:linux     # → apps/desktop-linux/dist/dsh-harness_<ve
 
 `package:desktop:linux` 运行 `scripts/package-deb.mjs`，它搭建上述目录树，写入 `DEBIAN/control`（依赖、安装大小）、`DEBIAN/postinst` 与 `DEBIAN/postrm`，并调用 `dpkg-deb --build --root-owner-group -Zxz`。staging 树落在 `apps/desktop-linux/build/deb/`，可以安全删除；`build/` 与 `dist/` 均被 git 忽略。
 
+`pnpm deploy --prod` 之前，打包会从 `@deepseek-ai/dsh` 出发计算生产 workspace 闭包——包含常规依赖、workspace `peerDependencies` 以及与目标平台兼容的可选 workspace 依赖——并部署这份临时生成的清单。因此新增 workspace peer 会自动进入运行时。部署之后，打包会扫描部署树，如果任何必需的 `peerDependencies` 条目无法在运行时内解析就会失败，让不完整的运行时在打包阶段直接报错，而不是启动加载插件时才暴露。
+
 预发布版本使用 Debian 的 `~` 排序而非 `-`：`0.2.3-alpha.3` 打包为 `0.2.3~alpha.3`，因为 Debian 版本只在 revision 之前允许 `-`。
 
 Electron 的 postinstall 下载 280 MB 运行时。`pnpm-workspace.yaml` 中的 `allowBuilds` 必须保持 `electron: true`；慢速网络下镜像有帮助：
@@ -77,6 +79,5 @@ apps/desktop-linux/node_modules/electron/dist/electron apps/desktop-linux/src/ma
 
 ## 已知限制
 
-- 运行时载荷是已发布的 `@deepseek-ai/dsh@<version>` 包，而非本 checkout 的构建输出。截至 0.2.3-alpha.3，`pnpm deploy --legacy --prod` 树不可用：它遗漏 `@deepseek-ai/cordis-plugin-group`，CLI 启动时以 `ERR_MODULE_NOT_FOUND` 退出。打包工作区构建输出需要先修复该依赖闭包。
 - shell 只显示 Host 窗口。来自 `apps/desktop/` 的 Desktop 原生特性——托盘、内嵌平台视图、自动更新、原生菜单——不属于本包。
 - 这里只演练了 `amd64`；`arm64` 走同一路径但尚未构建。

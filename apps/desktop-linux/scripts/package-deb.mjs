@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { selectWorkspaceRuntimeClosure, verifyDeployedRuntimePeers } from './runtime-closure.mjs'
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_ROOT = join(SCRIPTS, '..')
@@ -73,26 +74,54 @@ const payload = join(stage, PREFIX)
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(payload, { recursive: true })
 
-// 1. Application runtime: deploy the workspace CLI package with production dependencies from the
-// local build, so working-tree changes ship in the payload.
+// 1. Application runtime: compute the workspace closure rooted at the CLI package, including
+// workspace peers, then deploy that generated package so working-tree changes ship in the payload.
+// The temporary manifest and lockfile importer exist only for this deploy invocation.
 const runtime = join(payload, 'app')
-const runtimePackage = join(runtime, 'node_modules', '@deepseek-ai', 'dsh')
-mkdirSync(dirname(runtimePackage), { recursive: true })
-const deploy = spawnSync('pnpm', ['--filter', '@deepseek-ai/dsh', 'deploy', '--prod', runtimePackage], {
-  cwd: REPOSITORY_ROOT,
-  encoding: 'utf8',
+const deployPackageName = '@deepseek-ai/dsh-linux-runtime-deploy'
+const deployPackage = join(REPOSITORY_ROOT, 'apps', 'dsh-linux-runtime-deploy')
+const lockfilePath = join(REPOSITORY_ROOT, 'pnpm-lock.yaml')
+const originalLockfile = readFileSync(lockfilePath)
+const runtimeClosure = selectWorkspaceRuntimeClosure(REPOSITORY_ROOT, ['@deepseek-ai/dsh'], {
+  platform: 'linux',
+  arch: process.arch,
 })
-process.stdout.write(deploy.stdout ?? '')
-process.stderr.write(deploy.stderr ?? '')
-if (deploy.error !== undefined) throw deploy.error
-if (deploy.status !== 0) {
-  // pnpm 12 exits nonzero when a deployed dependency carries an ignored build script even though
-  // the deployed tree is complete; the npm step this replaced skipped the same script, so continue.
-  const output = `${deploy.stdout ?? ''}${deploy.stderr ?? ''}`
-  if (!output.includes('ERR_PNPM_IGNORED_BUILDS')) {
-    throw new Error(`package-deb: pnpm deploy exited with ${String(deploy.status)}`)
+rmSync(deployPackage, { recursive: true, force: true })
+mkdirSync(deployPackage, { recursive: true })
+writeFileSync(join(deployPackage, 'package.json'), `${JSON.stringify({
+  name: deployPackageName,
+  version: '0.0.0',
+  private: true,
+  dependencies: Object.fromEntries(runtimeClosure.map(name => [name, 'workspace:*'])),
+}, null, 2)}\n`)
+try {
+  run('pnpm', [
+    'install', '--lockfile-only', '--ignore-scripts', '--no-frozen-lockfile',
+    '--prefer-offline', '--reporter=append-only',
+  ], REPOSITORY_ROOT)
+  const deploy = spawnSync('pnpm', ['--filter', deployPackageName, 'deploy', '--prod', runtime], {
+    cwd: REPOSITORY_ROOT,
+    encoding: 'utf8',
+  })
+  process.stdout.write(deploy.stdout ?? '')
+  process.stderr.write(deploy.stderr ?? '')
+  if (deploy.error !== undefined) throw deploy.error
+  if (deploy.status !== 0) {
+    // pnpm 12 exits nonzero when a deployed dependency carries an ignored build script even though
+    // the deployed tree is complete; the npm step this replaced skipped the same script, so continue.
+    const output = `${deploy.stdout ?? ''}${deploy.stderr ?? ''}`
+    if (!output.includes('ERR_PNPM_IGNORED_BUILDS')) {
+      throw new Error(`package-deb: pnpm deploy exited with ${String(deploy.status)}`)
+    }
+    process.stdout.write('package-deb: ignored build script noted; deployed tree is complete\n')
   }
-  process.stdout.write('package-deb: ignored build script noted; deployed tree is complete\n')
+  for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
+    rmSync(join(runtime, file), { force: true })
+  }
+  verifyDeployedRuntimePeers(runtime)
+} finally {
+  writeFileSync(lockfilePath, originalLockfile)
+  rmSync(deployPackage, { recursive: true, force: true })
 }
 
 // 2. Electron itself, with unused locale catalogs dropped.
@@ -204,8 +233,16 @@ subprocess.run(["gsettings", "set", "org.gnome.shell", "favorite-apps", str(apps
 PY
 exit 0
 `
+// Remove the old runtime tree before unpack so upgrades can replace the package's
+// node_modules layout without dpkg leaving stale directories behind.
+writeFileSync(join(stage, 'DEBIAN', 'preinst'), `#!/bin/sh
+set -e
+rm -rf ${PREFIX}/app
+exit 0
+`, { mode: 0o755 })
 writeFileSync(join(stage, 'DEBIAN', 'postinst'), dockScript('pin'), { mode: 0o755 })
 writeFileSync(join(stage, 'DEBIAN', 'postrm'), dockScript('unpin'), { mode: 0o755 })
+chmodSync(join(stage, 'DEBIAN', 'preinst'), 0o755)
 chmodSync(join(stage, 'DEBIAN', 'postinst'), 0o755)
 chmodSync(join(stage, 'DEBIAN', 'postrm'), 0o755)
 
