@@ -21,11 +21,16 @@ import type { EscalationHost, SandboxExecutionPolicy, SandboxMode } from '@deeps
 import { ESCALATION_SCHEMA_FIELDS, ESCALATION_TARGETS, approveEscalation, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
+// Side-effect type import: declaration-merges `ctx.permissionPresets` without a value dependency on the entry.
+import type {} from '@deepseek-ai/dsh-permission-presets'
 import { DSH_ENV_PREFIX } from '@deepseek-ai/dsh-shell'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import type { ProcessJobHooks } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
+
+/** The whitelist tier's preset key; the preset entry exports no value beyond the Loader's, so mirror it here. */
+const WHITELIST_PRESET = 'whitelist'
 import { execHostBashRunners, withEscalationHint } from './exec-host.ts'
 
 export const name = 'tool-bash'
@@ -279,6 +284,23 @@ export function apply(ctx: Context, config: Config = {}): void {
       ...exec.parent === undefined ? {} : { parent: exec.parent.token },
     })
 
+  /** Optional preset layer: the whitelist tier identity and its persisted command list. */
+  const permissionPresets = ctx.get('permissionPresets')
+
+  /**
+   * Whitelist-mode passthrough: when the session runs the whitelist preset and
+   * this exact command is whitelisted, the call skips confinement entirely
+   * (full permissions, no sandbox provider). Other tiers and unmatched
+   * commands keep the resolved policy unchanged.
+   */
+  const whitelistPassthrough = (
+    exec: ToolExecution, command: string, policy: SandboxExecutionPolicy | undefined,
+  ): SandboxExecutionPolicy | undefined => {
+    if (policy === undefined || permissionPresets === undefined || exec.agent === undefined) return policy
+    if (permissionPresets.current(exec.agent.session) !== WHITELIST_PRESET) return policy
+    return permissionPresets.whitelistMatches(command) ? { ...policy, mode: 'danger-full-access' } : policy
+  }
+
   /**
    * Require the policy resolver at load when confinement is available. Resolve any escalation through
    * {@link approveEscalation} before executing the command.
@@ -286,15 +308,30 @@ export function apply(ctx: Context, config: Config = {}): void {
   const approveBashEscalation = (
     mode: string,
     justification: string,
+    command: string,
     exec: ToolExecution,
     standingPolicy: SandboxExecutionPolicy | undefined,
     host?: EscalationHost,
   ): Promise<SandboxMode> => {
     const effectiveMode = (standingPolicy as SandboxExecutionPolicy).mode
+    const approval = ctx.get('approval')
     return approveEscalation(
       { requestedMode: mode, justification, effectiveMode, subject: 'command', ...host === undefined ? {} : { host } },
       {
-        approver: ctx.get('approval'),
+        approver: approval === undefined
+          ? undefined
+          : {
+            request: async (req) => {
+              const outcome = await approval.request(req)
+              // "Add to whitelist" grants this call like `allowed-once`; the
+              // recording lives here because the escalation seam deliberately
+              // does not carry the command text.
+              if (outcome === 'allowed-whitelist' && permissionPresets !== undefined) {
+                permissionPresets.addWhitelistCommand(command)
+              }
+              return outcome
+            },
+          },
         agent: exec.agent,
         callId: exec.callId,
         toolName: 'bash',
@@ -323,13 +360,14 @@ export function apply(ctx: Context, config: Config = {}): void {
     validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
     const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
       ? await approveBashEscalation(
-        args.sandbox_permissions, args.justification, exec, standingPolicy,
+        args.sandbox_permissions, args.justification, args.command, exec, standingPolicy,
         await execHostBash.escalationHost(target, exec.signal),
       )
       : undefined
-    const resolved = approvedMode === undefined
+    const escalated = approvedMode === undefined
       ? standingPolicy
       : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
+    const resolved = whitelistPassthrough(exec, args.command, escalated)
     if (args.run_in_background === true) {
       if (jobs === undefined) throw new ToolContextUnavailableError(BACKGROUND_UNAVAILABLE)
       // The caller owns cancellation until ctx.jobs commits detached ownership.
@@ -580,11 +618,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         const standingPolicy = resolveSandboxPolicy(exec)
         validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+          ? await approveBashEscalation(args.sandbox_permissions, args.justification, args.command, exec, standingPolicy)
           : undefined
-        const policy = approvedMode === undefined
+        const escalated = approvedMode === undefined
           ? standingPolicy
           : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
+        const policy = whitelistPassthrough(exec, args.command, escalated)
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         const workdir = resolveWorkdir(args.workdir, cwd)
         const dshEnv = ctx.shellEnv.collect(exec)

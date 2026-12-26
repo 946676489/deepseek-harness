@@ -88,6 +88,8 @@ interface SandboxPolicyRequest {
 
 Only a confined execution reaches `ctx.sandbox`; its provider policy narrows the mode while retaining the same root. This permits concurrent sessions, consumers, and one-shot escalated retries to ask the same provider for different boundaries without mutating provider state.
 
+When the session runs the [whitelist permission preset](permission-presets.md) and the command is on the persisted whitelist, the bash tool resolves that call as `danger-full-access` and runs it outside the sandbox without approval; other tiers and unmatched commands keep the resolved policy.
+
 ```ts type-equiv
 /**
  * What one confined execution is allowed to touch — carried PER CALL, not

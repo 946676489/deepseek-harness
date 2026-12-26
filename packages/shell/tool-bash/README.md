@@ -69,6 +69,8 @@ With a job registry composed, a foreground command is registered with `ctx.jobs`
 
 When the mounted executor confines commands (for example `dsh-bash-sandbox`), a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]` — a policy denial, not a command failure. The model may then retry the exact same command once in the same turn with `sandbox_permissions` (the narrowest wider mode that suffices) and a one-sentence `justification`; the approval prompt raised by that retry is how the user consents. Request wider access only after a real denial; a rejected escalation is final for that command. Requesting the current mode or a weaker one is a no-op: the command runs at the current mode without approval, because the sandbox never narrows a call. Without `sandbox_permissions`, `justification` may be omitted, empty, or whitespace-only; a non-empty reason without a mode is rejected. Repeating the effective mode also permits an omitted or blank reason. A different requested mode requires a non-empty reason; widening still requires approval.
 
+Under the `whitelist` permission preset ([dsh-permission-presets](../../interaction/permission-presets/README.md)), a command on the persisted whitelist runs as `danger-full-access` — outside the sandbox, without approval — while other commands keep the resolved policy; an escalation approved as `allowed-whitelist` records the command through `dsh-permission-presets` so later identical commands pass through.
+
 <a id="running-on-a-remote-execution-host"></a>
 ### Running on a remote execution host
 

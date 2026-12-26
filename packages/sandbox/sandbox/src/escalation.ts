@@ -165,7 +165,7 @@ export const ESCALATION_SCHEMA_FIELDS: Readonly<Record<'command' | 'operation' |
  * to the approval seam's `ApprovalOutcome` so an `ApprovalService.request`
  * return is assignable without this package importing it.
  */
-export type EscalationOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+export type EscalationOutcome = 'allowed-once' | 'allowed-whitelist' | 'rejected' | 'cancelled' | 'unavailable'
 
 /**
  * The minimal approval-request shape {@link approveEscalation} needs —
@@ -292,6 +292,9 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
     // The schema enum already pinned `mode` to the closed target vocabulary;
     // the check above proved it is strictly wider.
     case 'allowed-once': return mode as SandboxMode
+    // The whitelist grant runs this call like `allowed-once`; recording the
+    // command belongs to the tool layer, which owns the command text.
+    case 'allowed-whitelist': return mode as SandboxMode
     case 'rejected':
       throw new SandboxEscalationError(
         `the user rejected escalating this ${subject} to "${mode}"; it stays denied, so stop and explain instead of working around it`,

@@ -580,6 +580,7 @@ export class ToolExecutionPipeline {
     })
     switch (outcome) {
       case 'allowed-once': return { decision: { kind: 'allow' }, approvalCancelled: false }
+      case 'allowed-whitelist': return { decision: { kind: 'allow' }, approvalCancelled: false }
       case 'rejected': return {
         decision: approvalDenial(`the user rejected tool "${exec.name}"`, APPROVAL_REJECTED),
         approvalCancelled: false,

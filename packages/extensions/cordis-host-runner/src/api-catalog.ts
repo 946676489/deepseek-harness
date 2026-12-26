@@ -3767,6 +3767,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every currently selectable preset in contribution order.',
       },
       {
+        signature: 'whitelistEntries(): readonly string[]',
+        description: 'Every persisted whitelisted command. The list is global: every session reads the same file, and it survives restarts.',
+        parameters: [],
+        returns: 'the whitelisted command texts in insertion order.',
+      },
+      {
+        signature: 'whitelistMatches(command: string): boolean',
+        description: 'Whether one command is on the persisted whitelist. Matching is exact: the complete command text including newlines; the working directory does not participate and the list is shared across sessions rather than per-session.',
+        parameters: [{ name: 'command', description: 'the exact command text a call would run.' }],
+        returns: 'true when the whitelist carries that exact text.',
+      },
+      {
+        signature: 'addWhitelistCommand(command: string): void',
+        description: 'Record one command and persist the list; adding an existing entry rewrites the same content.',
+        parameters: [{ name: 'command', description: 'the exact command text to whitelist.' }],
+      },
+      {
+        signature: 'removeWhitelistCommand(command: string): void',
+        description: 'Drop one command and persist the list; removing an absent entry is a no-op. Editing the JSON file directly is equivalent.',
+        parameters: [{ name: 'command', description: 'the exact command text to remove.' }],
+      },
+      {
         signature: '@Remote({ name: \'set\' }) setPreset(request: PermissionPresetSetRequest): PermissionSelection',
         description: 'Switch one live Session to another preset, opened as a Remote call so a caller\'s Session access is decided before any preset is resolved or any knob is written. The call\'s `session` resource is the Session named by `request.sessionId`, per PermissionPresetSetRequest; the session controller\'s resolver names it.\n\nThe switch appends `permission/preset` and the changed knob events to the Session log, so persisted-only Sessions are refused: they have no live log to append to.',
         parameters: [{ name: 'request', description: 'live target Session and the preset name to switch to.' }],
@@ -8101,7 +8123,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalOutcome',
-    declaration: 'export type ApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
+    declaration: 'export type ApprovalOutcome = \'allowed-once\' | \'allowed-whitelist\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
   },
   {
     name: 'ApprovalPolicy',

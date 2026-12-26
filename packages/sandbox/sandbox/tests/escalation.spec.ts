@@ -117,6 +117,21 @@ describe('approveEscalation', () => {
     })
   })
 
+  it('grants a whitelist outcome exactly like allowed-once, returning the requested mode', async () => {
+    const seen: unknown[] = []
+    const granted = await approveEscalation(
+      req(), ingredients({ approver: approver('allowed-whitelist', r => seen.push(r)) }),
+    )
+    expect(granted).toBe('workspace-write')
+    expect(seen).toHaveLength(1)
+    // The recording of the command belongs to the tool layer; the seam grants.
+    const widened = await approveEscalation(
+      req({ requestedMode: 'danger-full-access', effectiveMode: 'workspace-write' }),
+      ingredients({ approver: approver('allowed-whitelist') }),
+    )
+    expect(widened).toBe('danger-full-access')
+  })
+
   it('names the execution host and its directory in the audit reason and the prompt', async () => {
     const seen: unknown[] = []
     const host = { name: 'Build host', directory: '/srv/build' }

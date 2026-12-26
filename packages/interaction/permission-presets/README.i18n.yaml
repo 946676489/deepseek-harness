@@ -18,11 +18,14 @@
   en: 0b93409c92e2a769
   zh: 4b4e10636760bb15
 /deepseek-ai-dsh-permission-presets/use-this-package/configuring-presets:
-  en: c561222e0c816e45
-  zh: bdab7b277c9564b7
+  en: 7c054071a4874e07
+  zh: 987b8ce60a63fc8a
 /deepseek-ai-dsh-permission-presets/use-this-package/switching-presets:
   en: ede3169d799a7578
   zh: cb88e3ade597e486
+/deepseek-ai-dsh-permission-presets/use-this-package/whitelist-storage:
+  en: b4db0d4b75367184
+  zh: 08df8c9c5791e1de
 /deepseek-ai-dsh-permission-presets/use-this-package/what-users-see:
   en: 628a5bdd956e206c
   zh: 172be9a9748d65ce
@@ -57,8 +60,8 @@
   en: 40294c1c31b74824
   zh: ef3368fe16abff21
 /deepseek-ai-dsh-permission-presets/known-limitations-and-deferred-work:
-  en: 8f245d69661be63f
-  zh: d14108248083eaa5
+  en: ea2f6ff5e5053ec5
+  zh: d02625fa2f303335
 /deepseek-ai-dsh-permission-presets/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

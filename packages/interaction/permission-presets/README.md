@@ -41,12 +41,15 @@ The plugin config defines the preset table and the default for fresh sessions. E
       danger-full-access:
         sandbox: danger-full-access
         approval: never
+      whitelist:
+        sandbox: workspace-write
+        approval: ask
     defaultPreset: workspace-write
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
-| `presets` | `workspace-write`, `danger-full-access` | Table of preset name → sandbox/approval bundle |
+| `presets` | `workspace-write`, `danger-full-access`, `whitelist` | Table of preset name → sandbox/approval bundle |
 | `defaultPreset` | inferred | Preset pinned into fresh sessions; required when composition defaults match no preset |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-permission-presets) is the exhaustive source for every accepted field and its JSDoc. `custom` is reserved for the derived not-a-preset state, while `auto` is reserved for the Auto review integration. Mounting requires a confining bash executor (one that reports a `sandboxMode`), the approval service, and the Agent registry.
@@ -54,6 +57,10 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 ### Switching presets
 
 Switching to Auto first runs its synchronous admission check; every preset switch then changes only the knobs whose effective value differs, and selecting the preset already in effect changes nothing. The current value resolves as the still-matching last recorded selection, including a recorded Auto selection under the `never` approval policy, else the first matching configured entry, else `custom`. Users switch through the `/permission` command: a bare invocation reports the current preset and every available entry, and a preset argument switches to it.
+
+### Whitelist storage
+
+The `whitelist` preset (`WHITELIST_PRESET`) bundles `workspace-write` with `ask` and persists approved commands. When the effective preset is `whitelist` and the exact command text is on the persisted list, `dsh-tool-bash` runs that call as `danger-full-access` — outside the sandbox, without approval; other tiers and unmatched commands keep the resolved policy. The list persists as `permission-whitelist.json` under the DSH home (`dshHomePath`, affected by `DSH_HOME`) in the form `{"commands":[...]}`. Matching is exact over the complete command text, newlines included; the working directory does not participate. The list is global: every session reads the same file, and it survives restarts. The service loads it at init — a missing file means an empty list, and unusable content warns once and starts empty. `whitelistEntries()`, `whitelistMatches(command)`, `addWhitelistCommand(command)`, and `removeWhitelistCommand(command)` read, test, record, and drop entries and persist the list; editing the JSON file directly is equivalent. An escalation approved as `allowed-whitelist` records the command through the tool layer.
 
 ### What users see
 
@@ -135,6 +142,8 @@ These limits define what the preset service does not offer. They are current pac
 - **The configured preset table is fixed for the plugin lifetime** — only the fixed Auto contribution can change the live process catalog without reloading this service.
 - **Auto cannot become a default** — it exists only while its integration effect is live and is intentionally absent from the `permission` settings schema.
 - **Configured defaults must name a configured preset** — removing a referenced preset requires changing `defaultPreset` in the same Config edit.
+- **Whitelist matching is exact** — the complete command text including newlines must match; there is no normalization, and the working directory does not participate.
+- **The whitelist is global, not per-session** — every session shares the same persisted list; there is no per-session scoping.
 
 <a id="dev-note"></a>
 ### Dev Note

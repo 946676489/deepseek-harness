@@ -8,7 +8,7 @@ Source: [`packages/interaction/permission-presets/src/index.ts`](../../packages/
 
 ## The preset table
 
-A preset maps one stable key to a sandbox/approval bundle plus optional client presentation. The default configured table ships `workspace-write` (`workspace-write` + `ask`) and `danger-full-access` (`danger-full-access` + `never`); `custom` and `auto` are reserved and cannot be configured.
+A preset maps one stable key to a sandbox/approval bundle plus optional client presentation. The default configured table ships `workspace-write` (`workspace-write` + `ask`), `danger-full-access` (`danger-full-access` + `never`), and `whitelist` (`workspace-write` + `ask`, with persisted command passthrough, exported as `WHITELIST_PRESET`); `custom` and `auto` are reserved and cannot be configured.
 
 ```ts type-equiv
 /** One preset's sandbox/approval bundle and optional client presentation. */
@@ -29,9 +29,10 @@ interface PresetSpec {
 interface Config {
   /**
    * The preset table: name → knob bundle. Defaults to `workspace-write`
-   * (workspace-write + ask) and `danger-full-access` (danger-full-access +
-   * never). The names `custom` and `auto` are reserved for derived state and
-   * the Auto review integration respectively.
+   * (workspace-write + ask), `danger-full-access` (danger-full-access +
+   * never), and `whitelist` (workspace-write + ask, with persisted command
+   * passthrough). The names `custom` and `auto` are reserved for derived
+   * state and the Auto review integration respectively.
    */
   presets: Record<string, PresetSpec>
   /**
@@ -76,6 +77,12 @@ The `permissionPresets/set` Remote (`setPreset`) is the write's Remote face: it 
 
 `permission/preset` is durable, log-only user intent: it stays out of the model transcript (the knob events own the model-visible consequences through their consumers), and it exists so `current()` can preserve which preset the user chose when two presets share a bundle. The `permissions` projection folds that selection with both knob events and retains the `session/end-seed` boundary used to distinguish a restored empty log from a fresh session; replay needs no catch-up state or raw-log rescan. A restored `auto` selection requires the live Auto registration before Agent publication. The complete event declaration is in the [persistence log event catalog](../persistence-catalog.md); the method signatures are in the generated [service catalog](#ctxpermissionpresets--permissionpresetservice).
 
+## The whitelist tier
+
+`WHITELIST_PRESET` (`'whitelist'`) names the whitelist tier: a `workspace-write` plus `ask` bundle whose approved commands persist. When the effective preset is `whitelist` and the exact command text is on the persisted whitelist, [dsh-tool-bash](../../packages/shell/tool-bash) runs that call as `danger-full-access` — outside the sandbox, without approval, with full permissions; other tiers and unmatched commands keep the resolved policy. The approval seam's `allowed-whitelist` outcome grants the call like `allowed-once` and records the command through the tool layer ([approval](approval.md)); the escalation path returns the requested mode the same way and leaves recording to the tool layer ([sandbox](sandbox.md)).
+
+The whitelist persists as `permission-whitelist.json` under the DSH home (`dshHomePath`, affected by `DSH_HOME`) in the form `{"commands":[...]}`. Matching is exact over the complete command text, newlines included; the working directory does not participate. The list is global rather than per-session: every session reads the same file, and the list survives restarts. The service loads it at init: a missing file means an empty list, and unusable content warns once and starts empty. `whitelistEntries()` returns the persisted command texts in insertion order; `whitelistMatches(command)` reports whether the whitelist carries that exact text; `addWhitelistCommand(command)` records one command and persists the list, and re-adding an existing entry rewrites the same content; `removeWhitelistCommand(command)` drops one entry and persists the list, and removing an absent entry is a no-op. Editing the JSON file directly is equivalent to removing entries through the service.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -96,6 +103,36 @@ Owns the deployment's configured permission presets, the fixed Auto integration 
  * @returns every currently selectable preset in contribution order.
  */
 @Remote('catalog') catalog(): PermissionCatalog
+
+/**
+ * Every persisted whitelisted command. The list is global: every session
+ * reads the same file, and it survives restarts.
+ * @returns the whitelisted command texts in insertion order.
+ */
+whitelistEntries(): readonly string[]
+
+/**
+ * Whether one command is on the persisted whitelist. Matching is exact: the
+ * complete command text including newlines; the working directory does not
+ * participate and the list is shared across sessions rather than per-session.
+ * @param command - the exact command text a call would run.
+ * @returns true when the whitelist carries that exact text.
+ */
+whitelistMatches(command: string): boolean
+
+/**
+ * Record one command and persist the list; adding an existing entry rewrites
+ * the same content.
+ * @param command - the exact command text to whitelist.
+ */
+addWhitelistCommand(command: string): void
+
+/**
+ * Drop one command and persist the list; removing an absent entry is a
+ * no-op. Editing the JSON file directly is equivalent.
+ * @param command - the exact command text to remove.
+ */
+removeWhitelistCommand(command: string): void
 
 /**
  * Switch one live Session to another preset, opened as a Remote call so a

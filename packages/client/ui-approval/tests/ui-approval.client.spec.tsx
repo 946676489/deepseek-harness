@@ -2,6 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -331,6 +332,7 @@ describe('approval Remote Event consumer', () => {
 function panelProps(
   pending: PendingApproval,
   renderSlot: FactoryComponentPropsOf<'conversation.approval.card'>['renderSlot'] = vi.fn(() => null),
+  permissions?: PermissionSelection,
 ): ApprovalComposerProps {
   const messages: Record<string, string> = {
     waiting: 'Waiting',
@@ -339,11 +341,13 @@ function panelProps(
     reject: 'Reject',
     allow: 'Allow',
     allowOnce: 'Allow once',
+    whitelist: 'Add to whitelist',
     rememberChoice: 'Remember my choice',
     rememberChoiceForApp: 'Remember my choice for this app',
   }
   return {
     matched: pending,
+    useProjection: (key: string) => (key === 'permissions' ? permissions : undefined),
     renderFactorySlot: (_name: string, input: ApprovalCardInput) => <ApprovalCard {...{ ...input, renderSlot,
       t: (key: string) => messages[key] ?? key, useDocumentPortal: () => Portal } as FactoryComponentPropsOf<'conversation.approval.card'>} />,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
@@ -514,6 +518,34 @@ describe('ApprovalPanel', () => {
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('false')
     pending.abort(new Error('test cleanup'))
     await pending.result.catch(() => {})
+  })
+})
+
+describe('ApprovalPanel whitelist preset gating', () => {
+  it('offers the whitelist grant and answers allowed-whitelist when the session preset is whitelist', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    render(<ApprovalPanel {...panelProps(pending, undefined, { currentValue: 'whitelist' })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to whitelist' }))
+
+    await expect(pending.result).resolves.toBe('allowed-whitelist')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(true)
+  })
+
+  it('hides the whitelist grant for a preset other than whitelist', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    render(<ApprovalPanel {...panelProps(pending, undefined, { currentValue: 'workspace-write' })} />)
+
+    expect(screen.queryByRole('button', { name: 'Add to whitelist' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy()
+  })
+
+  it('hides the whitelist grant when the permissions projection is absent', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+
+    expect(screen.queryByRole('button', { name: 'Add to whitelist' })).toBeNull()
   })
 })
 

@@ -42,6 +42,9 @@
       "path": "../ui-slots"
     },
     {
+      "path": "../../interaction/permission-presets"
+    },
+    {
       "path": "../shortcuts/tsconfig.client.json"
     }
   ]

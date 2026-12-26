@@ -9,6 +9,7 @@ export const zh = {
   rejectCountdown: '拒绝 ({seconds}s)',
   allow: '允许',
   allowOnce: '允许一次',
+  whitelist: '加入白名单',
   rememberChoice: '记住我的选择',
   rememberChoiceForApp: '记住对此应用的选择',
 } satisfies Record<string, string>
@@ -25,6 +26,7 @@ export const en = {
   rejectCountdown: 'Reject ({seconds}s)',
   allow: 'Allow',
   allowOnce: 'Allow once',
+  whitelist: 'Add to whitelist',
   rememberChoice: 'Remember my choice',
   rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<ApprovalKey, string>
@@ -38,6 +40,7 @@ export const ja = {
   'rejectCountdown': '拒否 ({seconds}s)',
   'allow': '許可',
   'allowOnce': '1 回だけ許可',
+  'whitelist': 'ホワイトリストに追加',
   'rememberChoice': '選択を記憶する',
   'rememberChoiceForApp': 'このアプリの選択を記憶する',
 } satisfies Record<keyof typeof en, string>
@@ -51,6 +54,7 @@ export const es = {
   rejectCountdown: 'Rechazar ({seconds}s)',
   allow: 'Permitir',
   allowOnce: 'permitir una vez',
+  whitelist: 'Añadir a la lista blanca',
   rememberChoice: 'Recordar mi elección',
   rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
@@ -64,6 +68,7 @@ export const fr = {
   rejectCountdown: 'Rejeter ({seconds}s)',
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
+  whitelist: 'Ajouter à la liste blanche',
   rememberChoice: 'Mémoriser mon choix',
   rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>
@@ -77,6 +82,7 @@ export const de = {
   rejectCountdown: 'Ablehnen ({seconds}s)',
   allow: 'Erlauben',
   allowOnce: 'Einmal zulassen',
+  whitelist: 'Zur Whitelist hinzufügen',
   rememberChoice: 'Meine Auswahl merken',
   rememberChoiceForApp: 'Meine Auswahl für diese App merken',
 } satisfies Record<keyof typeof en, string>
@@ -90,6 +96,7 @@ export const ru = {
   rejectCountdown: 'Отклонить ({seconds} с)',
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
+  whitelist: 'Добавить в белый список',
   rememberChoice: 'Запомнить мой выбор',
   rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
 } satisfies Record<keyof typeof en, string>
@@ -103,6 +110,7 @@ export const pt = {
   rejectCountdown: 'Rejeitar ({seconds}s)',
   allow: 'Permitir',
   allowOnce: 'Permitir uma vez',
+  whitelist: 'Adicionar à lista branca',
   rememberChoice: 'Lembrar minha escolha',
   rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
 } satisfies Record<keyof typeof en, string>

@@ -10,7 +10,11 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type { Volatile } from '@deepseek-ai/cordis'
 
 import { Context, Service } from '@deepseek-ai/cordis'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
+import { WHITELIST_FILE_NAME, whitelistFileSchema } from './whitelist.ts'
 import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/types'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
@@ -152,9 +156,10 @@ export interface PermissionSettings {
 export interface Config {
   /**
    * The preset table: name → knob bundle. Defaults to `workspace-write`
-   * (workspace-write + ask) and `danger-full-access` (danger-full-access +
-   * never). The names `custom` and `auto` are reserved for derived state and
-   * the Auto review integration respectively.
+   * (workspace-write + ask), `danger-full-access` (danger-full-access +
+   * never), and `whitelist` (workspace-write + ask, with persisted command
+   * passthrough). The names `custom` and `auto` are reserved for derived
+   * state and the Auto review integration respectively.
    */
   presets: Record<string, PresetSpec>
   /**
@@ -203,6 +208,11 @@ export class PermissionPresetService extends TypertRemoteService {
         sandbox: 'danger-full-access', approval: 'never',
         name: 'danger-full-access', description: 'Full file access without approval prompts.',
       },
+      'whitelist': {
+        sandbox: 'workspace-write', approval: 'ask',
+        name: 'whitelist',
+        description: 'Write inside the workspace and permitted temporary directories; an approved escalation records the command, and later identical commands run outside the sandbox.',
+      },
     }),
     defaultPreset: z.string().volatile(),
   })
@@ -212,6 +222,8 @@ export class PermissionPresetService extends TypertRemoteService {
   private readonly presets: Record<string, PresetSpec>
   private autoAdmit: (() => void) | undefined
   private defaultSettings: () => PermissionSettings
+  private readonly whitelist = new Set<string>()
+  private readonly whitelistPath: string
 
   private permissionProjectionHandle: ProjectionHandle<PermissionProjectionState> | undefined
 
@@ -221,6 +233,7 @@ export class PermissionPresetService extends TypertRemoteService {
     ctx.inject(['settings'], (child) => { child.effect(() => child.settings.configure({ auto: false }, ctx.fiber)) })
     // The schema defaulted the table — the cast records that runtime fact.
     this.presets = config.presets
+    this.whitelistPath = dshHomePath(WHITELIST_FILE_NAME)
     if (CUSTOM_PRESET in this.presets) {
       throw new Error(`permission: "${CUSTOM_PRESET}" is reserved for the derived not-a-preset state and cannot name a table entry`)
     }
@@ -245,6 +258,7 @@ export class PermissionPresetService extends TypertRemoteService {
 
   protected async [Service.init](): Promise<void> {
     const ctx = this.ctx
+    this.loadWhitelist()
     ctx.on('agent/created', ({ agent }) => {
       this.pinInitialPermission(agent.session)
     }, { prepend: true })
@@ -317,6 +331,68 @@ export class PermissionPresetService extends TypertRemoteService {
       defaultOptions: Object.keys(this.presets).map(name => this.optionOf(name)),
       defaultPreset: this.defaultSettings().defaultPreset,
     }
+  }
+
+  /**
+   * Every persisted whitelisted command. The list is global: every session
+   * reads the same file, and it survives restarts.
+   * @returns the whitelisted command texts in insertion order.
+   */
+  whitelistEntries(): readonly string[] {
+    return [...this.whitelist]
+  }
+
+  /**
+   * Whether one command is on the persisted whitelist. Matching is exact: the
+   * complete command text including newlines; the working directory does not
+   * participate and the list is shared across sessions rather than per-session.
+   * @param command - the exact command text a call would run.
+   * @returns true when the whitelist carries that exact text.
+   */
+  whitelistMatches(command: string): boolean {
+    return this.whitelist.has(command)
+  }
+
+  /**
+   * Record one command and persist the list; adding an existing entry rewrites
+   * the same content.
+   * @param command - the exact command text to whitelist.
+   */
+  addWhitelistCommand(command: string): void {
+    this.whitelist.add(command)
+    this.saveWhitelist()
+  }
+
+  /**
+   * Drop one command and persist the list; removing an absent entry is a
+   * no-op. Editing the JSON file directly is equivalent.
+   * @param command - the exact command text to remove.
+   */
+  removeWhitelistCommand(command: string): void {
+    this.whitelist.delete(command)
+    this.saveWhitelist()
+  }
+
+  /** Read the persisted whitelist; a missing file means empty, unusable content warns and starts empty. */
+  private loadWhitelist(): void {
+    try {
+      const parsed = whitelistFileSchema.parse(JSON.parse(readFileSync(this.whitelistPath, 'utf8')))
+      this.whitelist.clear()
+      for (const command of parsed.commands) this.whitelist.add(command)
+    } catch (error: unknown) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined
+      if (code !== 'ENOENT') {
+        this.ctx.logger.warn(`permission: command whitelist unusable, starting empty: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /** Persist the whitelist atomically under the DSH home. */
+  private saveWhitelist(): void {
+    mkdirSync(dirname(this.whitelistPath), { recursive: true })
+    const tmp = `${this.whitelistPath}.tmp`
+    writeFileSync(tmp, `${JSON.stringify({ commands: [...this.whitelist] }, null, 2)}\n`, 'utf8')
+    renameSync(tmp, this.whitelistPath)
   }
 
   /**

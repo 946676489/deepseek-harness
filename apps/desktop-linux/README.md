@@ -1,5 +1,7 @@
 # Desktop (Linux)
 
+English | [中文](README.zh.md)
+
 Electron application and Debian packaging for DeepSeek Harness on Linux. Nothing here is used by
 the macOS or Windows releases; `apps/desktop/` still owns those.
 

@@ -88,6 +88,8 @@ interface SandboxPolicyRequest {
 
 只有受约束的执行会到达 `ctx.sandbox`；传给提供方的策略在保留同一 root 的同时收窄模式。这使并发会话、消费方与一次性提权重试可以向同一提供方请求不同边界，而无需改变提供方状态。
 
+当会话运行[白名单权限预设](permission-presets.zh.md)且命令在持久化白名单上时，bash 工具把该次调用解析为 `danger-full-access`，在沙箱之外免审批运行；其它档位与未命中的命令保持解析出的策略。
+
 ```ts type-equiv
 /**
  * What one confined execution is allowed to touch — carried PER CALL, not

@@ -8,7 +8,7 @@
 
 ## 预设表
 
-预设把一个稳定 key 映射到一组沙箱／审批组合，外加可选的客户端展示信息。默认配置表自带 `workspace-write`（`workspace-write` + `ask`）和 `danger-full-access`（`danger-full-access` + `never`）；`custom` 与 `auto` 是保留名称，不能配置。
+预设把一个稳定 key 映射到一组沙箱／审批组合，外加可选的客户端展示信息。默认配置表自带 `workspace-write`（`workspace-write` + `ask`）、`danger-full-access`（`danger-full-access` + `never`）与 `whitelist`（`workspace-write` + `ask`，带持久化命令透传，导出为 `WHITELIST_PRESET`）；`custom` 与 `auto` 是保留名称，不能配置。
 
 ```ts type-equiv
 /** One preset's sandbox/approval bundle and optional client presentation. */
@@ -29,9 +29,10 @@ interface PresetSpec {
 interface Config {
   /**
    * The preset table: name → knob bundle. Defaults to `workspace-write`
-   * (workspace-write + ask) and `danger-full-access` (danger-full-access +
-   * never). The names `custom` and `auto` are reserved for derived state and
-   * the Auto review integration respectively.
+   * (workspace-write + ask), `danger-full-access` (danger-full-access +
+   * never), and `whitelist` (workspace-write + ask, with persisted command
+   * passthrough). The names `custom` and `auto` are reserved for derived
+   * state and the Auto review integration respectively.
    */
   presets: Record<string, PresetSpec>
   /**
@@ -76,6 +77,12 @@ interface PresetOption {
 
 `permission/preset` 是持久、仅记日志的用户意图：它不进入模型 transcript（文本记录），模型可见的后果由 knob 事件经各自消费方承担；它存在是为了在两个预设共享同一个旋钮组合时，让 `current()` 仍能保住用户选择的究竟是哪一个预设。`permissions` 投影把该选择与两个 knob 事件一同折叠，并保留用于区分恢复的空日志与新会话的 `session/end-seed` 边界；回放不需要任何追赶状态或原始日志重扫。恢复的 `auto` 选择在 agent 发布前必须存在 live Auto 注册。完整事件声明见[持久化日志事件目录](../persistence-catalog.zh.md)；方法签名见生成的[服务目录](#ctxpermissionpresets--permissionpresetservice)。
 
+## 白名单档
+
+`WHITELIST_PRESET`（`'whitelist'`）是白名单档的名称：一组 `workspace-write` 加 `ask` 的组合，其获批的命令会被持久化。当生效预设为 `whitelist` 且命令的完整文本在持久化白名单上时，[dsh-tool-bash](../../packages/shell/tool-bash) 让该次调用以 `danger-full-access` 运行——不进沙箱、免审批、完整权限；其它档位与未命中的命令保持解析出的策略不变。审批 seam 的 `allowed-whitelist` 结果与 `allowed-once` 同样放行本次调用，并由工具层记录该命令（[审批](approval.zh.md)）；提权路径以相同方式返回所请求的模式，记录归工具层（[沙箱](sandbox.zh.md)）。
+
+白名单以 `permission-whitelist.json` 持久化在 DSH home 下（`dshHomePath`，受 `DSH_HOME` 环境变量影响），JSON 形如 `{"commands":[...]}`。匹配是对完整命令文本的逐字节精确匹配（含换行）；工作目录不参与。该列表是全局的而非按会话的：所有会话读取同一份文件，且重启后仍然保留。服务在 init 时加载它：文件缺失即空列表，内容损坏则告警一次并以空列表启动。`whitelistEntries()` 按插入顺序返回持久化的命令文本；`whitelistMatches(command)` 报告白名单是否携带该精确文本；`addWhitelistCommand(command)` 记录一条命令并持久化列表，重复添加已有条目会重写相同内容；`removeWhitelistCommand(command)` 移除一条并持久化列表，移除不存在的条目是空操作。直接编辑该 JSON 文件与服务移除等价。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -96,6 +103,36 @@ Owns the deployment's configured permission presets, the fixed Auto integration 
  * @returns every currently selectable preset in contribution order.
  */
 @Remote('catalog') catalog(): PermissionCatalog
+
+/**
+ * Every persisted whitelisted command. The list is global: every session
+ * reads the same file, and it survives restarts.
+ * @returns the whitelisted command texts in insertion order.
+ */
+whitelistEntries(): readonly string[]
+
+/**
+ * Whether one command is on the persisted whitelist. Matching is exact: the
+ * complete command text including newlines; the working directory does not
+ * participate and the list is shared across sessions rather than per-session.
+ * @param command - the exact command text a call would run.
+ * @returns true when the whitelist carries that exact text.
+ */
+whitelistMatches(command: string): boolean
+
+/**
+ * Record one command and persist the list; adding an existing entry rewrites
+ * the same content.
+ * @param command - the exact command text to whitelist.
+ */
+addWhitelistCommand(command: string): void
+
+/**
+ * Drop one command and persist the list; removing an absent entry is a
+ * no-op. Editing the JSON file directly is equivalent.
+ * @param command - the exact command text to remove.
+ */
+removeWhitelistCommand(command: string): void
 
 /**
  * Switch one live Session to another preset, opened as a Remote call so a

@@ -238,8 +238,8 @@ export interface ApprovalRequestParams {
 
 /** One-shot client decision; grants never persist beyond this operation. */
 export interface ApprovalRequestResult {
-  /** Only allowed-once permits the operation. */
-  outcome: 'allowed-once' | 'rejected' | 'cancelled'
+  /** allowed-once and allowed-whitelist permit the operation. */
+  outcome: 'allowed-once' | 'allowed-whitelist' | 'rejected' | 'cancelled'
 }
 
 /** Requests sent by the server after the client explicitly enables them. */

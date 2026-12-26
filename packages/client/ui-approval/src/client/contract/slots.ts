@@ -72,8 +72,12 @@ export interface ApprovalPresentationRequest {
   readonly signal?: AbortSignal
 }
 
-/** Decisions this interactive Client presentation can return. */
-export type ApprovalDecision = 'allowed-once' | 'rejected'
+/**
+ * Decisions this interactive Client presentation can return. `'allowed-whitelist'`
+ * grants the request and also records its command in the persisted whitelist; it
+ * is offered only while the session runs the whitelist permission preset.
+ */
+export type ApprovalDecision = 'allowed-once' | 'allowed-whitelist' | 'rejected'
 
 let nextApprovalKey = 0
 
@@ -225,6 +229,12 @@ export interface ApprovalCardInput {
   onAllow: () => Promise<void>
   /** Refuse this request. */
   onReject: () => Promise<void>
+  /**
+   * Grant this request and record its command in the persisted whitelist.
+   * The card renders a third action only when the caller supplies it; callers
+   * outside the whitelist permission preset omit it.
+   */
+  onWhitelist?: () => Promise<void>
   /** Persistent choices paired with the remember checkbox; absent when the caller cannot save decisions. */
   remember?: {
     /** Grant persistently when the remember checkbox is checked. */

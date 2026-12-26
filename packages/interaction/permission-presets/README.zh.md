@@ -41,12 +41,15 @@ kind: "package-reference"
       danger-full-access:
         sandbox: danger-full-access
         approval: never
+      whitelist:
+        sandbox: workspace-write
+        approval: ask
     defaultPreset: workspace-write
 ```
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `presets` | `workspace-write`、`danger-full-access` | 预设名称 → 沙箱／审批捆绑的表 |
+| `presets` | `workspace-write`、`danger-full-access`、`whitelist` | 预设名称 → 沙箱／审批捆绑的表 |
 | `defaultPreset` | 推断 | 固定到新会话的预设；组合默认值不匹配任何预设时必填 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-permission-presets)是每个受支持字段及其 JSDoc 的穷尽式真源。`custom` 保留给推导出的非预设状态，`auto` 则保留给 Auto review integration。挂载需要具有约束能力的 bash 执行器（会报告 `sandboxMode` 的执行器）、审批服务和 Agent 注册表。
@@ -54,6 +57,10 @@ kind: "package-reference"
 ### 切换预设
 
 切换到 Auto 时，服务先同步执行其准入检查；每次预设切换随后只改变实际值不同的旋钮，再次选择当前已生效的预设不会产生任何变化。当前值解析顺序为：仍匹配的最近一次记录选择（已记录的 Auto 选择在 `never` 审批策略下也匹配），其次是配置表中的第一个匹配项，否则为 `custom`。用户通过 `/permission` 命令切换：不带参数调用时报告当前预设与所有可用条目，带预设参数时切换过去。
+
+### 白名单存储
+
+`whitelist` 预设（`WHITELIST_PRESET`）捆绑 `workspace-write` 与 `ask`，并持久化获批的命令。当生效预设为 `whitelist` 且命令的完整文本在持久化列表上时，`dsh-tool-bash` 让该次调用以 `danger-full-access` 运行——不进沙箱、免审批；其它档位与未命中的命令保持解析出的策略。列表以 `permission-whitelist.json` 持久化在 DSH home 下（`dshHomePath`，受 `DSH_HOME` 环境变量影响），JSON 形如 `{"commands":[...]}`。匹配是对完整命令文本的逐字节精确匹配（含换行）；工作目录不参与。列表是全局的：所有会话读取同一份文件，且重启后仍然保留。服务在 init 时加载它——文件缺失即空列表，内容损坏则告警一次并以空列表启动。`whitelistEntries()`、`whitelistMatches(command)`、`addWhitelistCommand(command)` 与 `removeWhitelistCommand(command)` 读取、测试、记录与移除条目并持久化列表；直接编辑该 JSON 文件与之等价。以 `allowed-whitelist` 获批的提权由工具层记录命令。
 
 ### 用户看到什么
 
@@ -135,6 +142,8 @@ kind: "package-reference"
 - **配置预设表在插件生命周期内固定**：只有固定的 Auto contribution 可以在不重新加载本服务的情况下改变实时进程目录。
 - **Auto 不能成为默认值**：它只在 integration effect 存活期间存在，并且有意不进入 `permission` 设置 schema。
 - **配置的默认值必须指向已配置预设**——移除被引用预设时，必须在同一次 Config 编辑中修改 `defaultPreset`。
+- **白名单匹配是精确的**：完整命令文本（含换行）必须逐字节匹配；没有规范化，工作目录不参与。
+- **白名单是全局的而非按会话的**：所有会话共享同一份持久化列表；没有按会话的作用域。
 
 <a id="dev-note"></a>
 ### 开发备注
