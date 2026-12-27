@@ -15,6 +15,7 @@ import { dirname } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { WHITELIST_FILE_NAME, whitelistFileSchema } from './whitelist.ts'
+import { commandNames } from './command-names.ts'
 import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/types'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
@@ -336,37 +337,63 @@ export class PermissionPresetService extends TypertRemoteService {
   /**
    * Every persisted whitelisted command. The list is global: every session
    * reads the same file, and it survives restarts.
-   * @returns the whitelisted command texts in insertion order.
+   * @returns the whitelisted command names in insertion order.
    */
   whitelistEntries(): readonly string[] {
     return [...this.whitelist]
   }
 
   /**
-   * Whether one command is on the persisted whitelist. Matching is exact: the
-   * complete command text including newlines; the working directory does not
-   * participate and the list is shared across sessions rather than per-session.
-   * @param command - the exact command text a call would run.
-   * @returns true when the whitelist carries that exact text.
+   * Whether every command a call would run is on the persisted whitelist. The
+   * command text is parsed into its command names (arguments ignored) and the
+   * call passes only when every name is whitelisted — an `&&` chain needs each
+   * of its commands. The working directory does not participate and the list is
+   * shared across sessions rather than per-session.
+   * @param command - the command text a call would run.
+   * @returns true when the call runs nothing but whitelisted commands.
    */
   whitelistMatches(command: string): boolean {
-    return this.whitelist.has(command)
+    const names = commandNames(command)
+    return names.length > 0 && names.every(name => this.whitelist.has(name))
   }
 
   /**
-   * Record one command and persist the list; adding an existing entry rewrites
-   * the same content.
-   * @param command - the exact command text to whitelist.
+   * Record one command and persist the list. The command text is parsed into
+   * its argument-less command names and every name is recorded; adding an
+   * existing name rewrites the same content.
+   * @param command - the command text to whitelist.
    */
   addWhitelistCommand(command: string): void {
-    this.whitelist.add(command)
+    for (const name of commandNames(command)) this.whitelist.add(name)
     this.saveWhitelist()
+  }
+
+  /**
+   * Record several command names and persist the list; this is the recording
+   * path of an approval that carries the user's own selection. Adding an
+   * existing name rewrites the same content.
+   * @param names - the command names the user selected.
+   */
+  addWhitelistCommands(names: readonly string[]): void {
+    for (const name of names) this.whitelist.add(name)
+    this.saveWhitelist()
+  }
+
+  /**
+   * The command names a call would run that are not yet whitelisted, in order
+   * of first appearance. The approval UI offers exactly these as rememberable
+   * grants.
+   * @param command - the command text a call would run.
+   * @returns the un-whitelisted command names.
+   */
+  whitelistCandidatesFor(command: string): readonly string[] {
+    return commandNames(command).filter(name => !this.whitelist.has(name))
   }
 
   /**
    * Drop one command and persist the list; removing an absent entry is a
    * no-op. Editing the JSON file directly is equivalent.
-   * @param command - the exact command text to remove.
+   * @param command - the command name to remove.
    */
   removeWhitelistCommand(command: string): void {
     this.whitelist.delete(command)
@@ -378,7 +405,11 @@ export class PermissionPresetService extends TypertRemoteService {
     try {
       const parsed = whitelistFileSchema.parse(JSON.parse(readFileSync(this.whitelistPath, 'utf8')))
       this.whitelist.clear()
-      for (const command of parsed.commands) this.whitelist.add(command)
+      // Entries written by earlier exact-text versions are normalized to their
+      // command names on load, so one file serves both formats.
+      for (const entry of parsed.commands) {
+        for (const name of commandNames(entry)) this.whitelist.add(name)
+      }
     } catch (error: unknown) {
       const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined
       if (code !== 'ENOENT') {

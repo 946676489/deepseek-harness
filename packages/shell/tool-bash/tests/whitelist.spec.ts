@@ -1,9 +1,10 @@
 /**
  * Whitelist-tier passthrough for the bash tool: when the session runs the
- * `whitelist` preset and the exact command text is on the persisted whitelist,
- * that one call resolves to full access outside the sandbox with no approval
- * ask. Other tiers and unmatched commands keep the resolved policy. An approval
- * answered `allowed-whitelist` records the command for later calls.
+ * `whitelist` preset and every command name the text parses to is on the
+ * persisted whitelist, that one call resolves to full access outside the
+ * sandbox with no approval ask. Other tiers and unmatched commands keep the
+ * resolved policy. An approval answered `allowed-whitelist` records the
+ * command names for later calls.
  */
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
@@ -179,7 +180,7 @@ describe('whitelist passthrough', () => {
   it('keeps the resolved policy for a command the whitelist does not carry under the whitelist preset', async () => {
     const { ctx, bash } = await setupWhitelist()
     const agent = await agentFor(ctx, 'whitelist')
-    ctx.permissionPresets.addWhitelistCommand('echo other')
+    ctx.permissionPresets.addWhitelistCommand('printf other')
 
     const result = await call(ctx, { command: 'echo trusted', description: 'not whitelisted' }, agent)
     expect(result.isError, text(result)).toBe(false)
@@ -200,7 +201,7 @@ describe('whitelist passthrough', () => {
     expect(result.isError, text(result)).toBe(false)
     // The grant runs this call at the approved mode; the recording is the file.
     expect(bash.modes).toEqual(['danger-full-access'])
-    expect(ctx.permissionPresets.whitelistEntries()).toEqual(['rm -rf build'])
+    expect(ctx.permissionPresets.whitelistEntries()).toEqual(['rm'])
     expect(ctx.permissionPresets.whitelistMatches('rm -rf build')).toBe(true)
   })
 

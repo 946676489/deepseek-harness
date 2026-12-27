@@ -50,6 +50,9 @@ async function answerApproval(
       ? {}
       : { callId: request.callId }),
     ...(request.reason === undefined ? {} : { reason: request.reason }),
+    ...(request.whitelistCandidates === undefined
+      ? {}
+      : { whitelistCandidates: request.whitelistCandidates }),
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
@@ -60,7 +63,12 @@ async function answerApproval(
   })
   try {
     try {
-      return await pending.result
+      const decision = await pending.result
+      // A whitelist grant may carry the user's own selection; the Host records
+      // exactly those names. A bare outcome records every command the call runs.
+      return decision === 'allowed-whitelist' && pending.whitelistCommands !== undefined
+        ? { outcome: decision, whitelistCommands: pending.whitelistCommands }
+        : decision
     } catch (error) {
       if (pending.isDelegation(error)) return await next()
       throw error

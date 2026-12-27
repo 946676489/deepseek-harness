@@ -10,6 +10,9 @@ export const zh = {
   allow: '允许',
   allowOnce: '允许一次',
   whitelist: '加入白名单',
+  'whitelist.single': '下次自动通过 {cmd} 命令',
+  'whitelist.title': '自动允许命令运行',
+  'whitelist.confirm': '确定',
   rememberChoice: '记住我的选择',
   rememberChoiceForApp: '记住对此应用的选择',
 } satisfies Record<string, string>
@@ -27,6 +30,9 @@ export const en = {
   allow: 'Allow',
   allowOnce: 'Allow once',
   whitelist: 'Add to whitelist',
+  'whitelist.single': 'Auto-approve {cmd} next time',
+  'whitelist.title': 'Allow commands automatically',
+  'whitelist.confirm': 'Confirm',
   rememberChoice: 'Remember my choice',
   rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<ApprovalKey, string>
@@ -41,6 +47,9 @@ export const ja = {
   'allow': '許可',
   'allowOnce': '1 回だけ許可',
   'whitelist': 'ホワイトリストに追加',
+  'whitelist.single': '次から {cmd} を自動で承認',
+  'whitelist.title': 'コマンドの自動実行を許可',
+  'whitelist.confirm': '確定',
   'rememberChoice': '選択を記憶する',
   'rememberChoiceForApp': 'このアプリの選択を記憶する',
 } satisfies Record<keyof typeof en, string>
@@ -55,6 +64,9 @@ export const es = {
   allow: 'Permitir',
   allowOnce: 'permitir una vez',
   whitelist: 'Añadir a la lista blanca',
+  'whitelist.single': 'Aprobar {cmd} automáticamente la próxima vez',
+  'whitelist.title': 'Permitir comandos automáticamente',
+  'whitelist.confirm': 'Confirmar',
   rememberChoice: 'Recordar mi elección',
   rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
@@ -69,6 +81,9 @@ export const fr = {
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
   whitelist: 'Ajouter à la liste blanche',
+  'whitelist.single': 'Approuver {cmd} automatiquement la prochaine fois',
+  'whitelist.title': 'Autoriser les commandes automatiquement',
+  'whitelist.confirm': 'Confirmer',
   rememberChoice: 'Mémoriser mon choix',
   rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>
@@ -83,6 +98,9 @@ export const de = {
   allow: 'Erlauben',
   allowOnce: 'Einmal zulassen',
   whitelist: 'Zur Whitelist hinzufügen',
+  'whitelist.single': '{cmd} künftig automatisch genehmigen',
+  'whitelist.title': 'Befehle automatisch erlauben',
+  'whitelist.confirm': 'Bestätigen',
   rememberChoice: 'Meine Auswahl merken',
   rememberChoiceForApp: 'Meine Auswahl für diese App merken',
 } satisfies Record<keyof typeof en, string>
@@ -97,6 +115,9 @@ export const ru = {
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
   whitelist: 'Добавить в белый список',
+  'whitelist.single': 'В следующий раз автоматически пропускать {cmd}',
+  'whitelist.title': 'Разрешать команды автоматически',
+  'whitelist.confirm': 'Подтвердить',
   rememberChoice: 'Запомнить мой выбор',
   rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
 } satisfies Record<keyof typeof en, string>
@@ -111,6 +132,9 @@ export const pt = {
   allow: 'Permitir',
   allowOnce: 'Permitir uma vez',
   whitelist: 'Adicionar à lista branca',
+  'whitelist.single': 'Aprovar {cmd} automaticamente da próxima vez',
+  'whitelist.title': 'Permitir comandos automaticamente',
+  'whitelist.confirm': 'Confirmar',
   rememberChoice: 'Lembrar minha escolha',
   rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
 } satisfies Record<keyof typeof en, string>

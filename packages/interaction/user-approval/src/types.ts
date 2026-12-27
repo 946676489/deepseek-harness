@@ -70,11 +70,39 @@ export interface ApprovalRequestEvent {
   readonly callId?: ToolCallId
   /** Human-readable reason supplied by the asker. */
   readonly reason?: string
+  /**
+   * The exact command text the call would run, when the asker has one; the
+   * approval UI parses it into rememberable command names and the approval
+   * service records the user's selection under `'allowed-whitelist'`.
+   */
+  readonly command?: string
+  /**
+   * The command names the call would run that are not yet whitelisted, when
+   * the asker computes them; the approval UI offers exactly these as
+   * rememberable grants.
+   */
+  readonly whitelistCandidates?: readonly string[]
   /** Localized presentation only; never persisted in approval audit events. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }
+
+/**
+ * An `'allowed-whitelist'` answer that carries the user's own selection of
+ * command names to record. Answerers may return a bare outcome (the service
+ * then records every command the call would run) or this grant (the service
+ * records exactly the selected names).
+ */
+export interface ApprovalWhitelistGrant {
+  /** The granted outcome; always `'allowed-whitelist'`. */
+  readonly outcome: 'allowed-whitelist'
+  /** The command names the user selected, when the UI offered a selection. */
+  readonly whitelistCommands?: readonly string[]
+}
+
+/** An answerer answer: a bare outcome or a whitelist grant. */
+export type ApprovalAnswer = ApprovalOutcome | ApprovalWhitelistGrant
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
@@ -88,7 +116,7 @@ declare module '@deepseek-ai/cordis' {
     'approval/request'(
       this: Scoped<Agent>,
       req: ApprovalRequestEvent,
-      next: () => Promise<ApprovalOutcome>,
-    ): Promise<ApprovalOutcome>
+      next: () => Promise<ApprovalAnswer>,
+    ): Promise<ApprovalAnswer>
   }
 }

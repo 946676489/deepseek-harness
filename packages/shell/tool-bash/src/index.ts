@@ -320,21 +320,24 @@ export function apply(ctx: Context, config: Config = {}): void {
   ): Promise<SandboxMode> => {
     const effectiveMode = (standingPolicy as SandboxExecutionPolicy).mode
     const approval = ctx.get('approval')
+    const candidates = permissionPresets?.whitelistCandidatesFor(command)
     return approveEscalation(
-      { requestedMode: mode, justification, effectiveMode, subject: 'command', ...host === undefined ? {} : { host } },
+      {
+        requestedMode: mode, justification, effectiveMode, subject: 'command',
+        command,
+        ...(candidates === undefined || candidates.length === 0
+          ? {}
+          : { whitelistCandidates: candidates }),
+        ...host === undefined ? {} : { host },
+      },
       {
         approver: approval === undefined
           ? undefined
           : {
             request: async (req) => {
-              const outcome = await approval.request(req)
-              // "Add to whitelist" grants this call like `allowed-once`; the
-              // recording lives here because the escalation seam deliberately
-              // does not carry the command text.
-              if (outcome === 'allowed-whitelist' && permissionPresets !== undefined) {
-                permissionPresets.addWhitelistCommand(command)
-              }
-              return outcome
+              // The approval service records the whitelist grant: the request
+              // carries the command text and the user's selection.
+              return approval.request(req)
             },
           },
         agent: exec.agent,

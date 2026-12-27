@@ -66,6 +66,12 @@ export interface ApprovalPresentationRequest {
   readonly callId?: ToolCallId
   /** Human-readable reason supplied by the requester. */
   readonly reason?: string
+  /**
+   * The command names the call would run that are not yet whitelisted, when
+   * the Host computed them; the card offers exactly these as rememberable
+   * grants. Absent when no whitelist service is composed.
+   */
+  readonly whitelistCandidates?: readonly string[]
   /** Localized presentation copy; the audit reason remains unchanged. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
   /** Cancellation projected from the Host waterfall. */
@@ -96,6 +102,8 @@ export class PendingApproval {
   readonly callId: ToolCallId | undefined
   /** Human-readable reason supplied by the asker. */
   readonly reason: string | undefined
+  /** Un-whitelisted command names the card offers, when the Host computed them. */
+  readonly whitelistCandidates: readonly string[] | undefined
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** Result returned by the Remote Event listener to the Host waterfall. */
@@ -107,6 +115,12 @@ export class PendingApproval {
   readonly #onAbort: (() => void) | undefined
   readonly #delegated = Symbol('pending approval delegated')
   #settled = false
+  /**
+   * The command names the user selected under `'allowed-whitelist'`, set by
+   * {@link PendingApproval.answer}; the Host waterfall listener returns them
+   * with the outcome.
+   */
+  whitelistCommands: readonly string[] | undefined
 
   /**
    * @param sessionId - Agent/Session identity owning the scoped request.
@@ -119,6 +133,7 @@ export class PendingApproval {
     this.toolName = request.toolName
     this.callId = request.callId
     this.reason = request.reason
+    this.whitelistCandidates = request.whitelistCandidates
     this.displayReason = request.displayReason
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
@@ -148,8 +163,12 @@ export class PendingApproval {
   /**
    * Resolve the Host waterfall with the user's decision.
    * @param outcome - supported interactive decision.
+   * @param whitelistCommands - the command names the user selected under
+   *   `'allowed-whitelist'`, when the card offered a selection; the Host
+   *   records exactly these names.
    */
-  answer(outcome: ApprovalDecision): Promise<void> {
+  answer(outcome: ApprovalDecision, whitelistCommands?: readonly string[]): Promise<void> {
+    this.whitelistCommands = whitelistCommands
     return settlePendingComposer(() => {
       this.finish(() => { this.#resolve(outcome) })
     }, 'pending approval settlement failed')
@@ -232,9 +251,17 @@ export interface ApprovalCardInput {
   /**
    * Grant this request and record its command in the persisted whitelist.
    * The card renders a third action only when the caller supplies it; callers
-   * outside the whitelist permission preset omit it.
+   * outside the whitelist permission preset omit it. A single candidate renders
+   * a named grant button; several candidates render a multi-select menu with a
+   * confirm action; no candidates render the generic grant (the Host records
+   * every command the call runs).
    */
-  onWhitelist?: () => Promise<void>
+  whitelist?: {
+    /** The un-whitelisted command names the grant may record. */
+    candidates: readonly string[]
+    /** Confirm the grant with the selected names; empty records every command. */
+    onConfirm: (selected: readonly string[]) => Promise<void>
+  }
   /** Persistent choices paired with the remember checkbox; absent when the caller cannot save decisions. */
   remember?: {
     /** Grant persistently when the remember checkbox is checked. */

@@ -18,6 +18,8 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
   const approval = props.matched
   const permissions = props.useProjection('permissions')
   const reason = approval.displayReason === undefined ? approval.reason : props.resolveReason(approval.displayReason)
+  const whitelistTier = permissions !== undefined && permissions.currentValue === WHITELIST_PRESET
+  const candidates = approval.whitelistCandidates
   return props.renderFactorySlot('conversation.approval.card', {
     requestKey: approval.key,
     title: reason ?? props.t('escalation', { toolName: approval.toolName }),
@@ -25,8 +27,13 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
     canAnswer: () => approval.answerable,
     onAllow: () => approval.answer('allowed-once'),
     onReject: () => approval.answer('rejected'),
-    ...(permissions !== undefined && permissions.currentValue === WHITELIST_PRESET
-      ? { onWhitelist: () => approval.answer('allowed-whitelist') }
+    ...(whitelistTier
+      ? {
+        whitelist: {
+          candidates: candidates ?? [],
+          onConfirm: selected => approval.answer('allowed-whitelist', selected.length > 0 ? selected : undefined),
+        },
+      }
       : {}),
   })
 }

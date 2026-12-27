@@ -48,13 +48,48 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalRequestId } from './types.ts'
-import type { ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import type { ApprovalAnswer, ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
 
 export { ApprovalRequestId } from './types.ts'
-export type { ApprovalOutcome } from './types.ts'
+export type { ApprovalAnswer, ApprovalOutcome, ApprovalWhitelistGrant } from './types.ts'
+
+/**
+ * The optional whitelist recorder the approval service reads under
+ * `'allowed-whitelist'`. Declared here rather than imported from
+ * `dsh-permission-presets` because that package imports this one: a project
+ * reference would close a cycle. `ctx.get` returns `any` for a name outside
+ * the typed surface, so the cast restores the typed boundary locally.
+ */
+interface WhitelistRecorder {
+  /** Record every command name the given command text runs. */
+  addWhitelistCommand(command: string): void
+  /** Record exactly the given command names. */
+  addWhitelistCommands(names: readonly string[]): void
+}
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
 const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'allowed-whitelist', 'rejected', 'cancelled', 'unavailable']
+
+/**
+ * One normalized answer: the closed outcome plus, for an `'allowed-whitelist'`
+ * grant, the command names the user selected. Module-private: the service
+ * records the selection inside {@link ApprovalService.request}.
+ */
+interface DecidedOutcome {
+  readonly outcome: ApprovalOutcome
+  readonly whitelistCommands?: readonly string[]
+}
+
+/** Normalize one answerer answer, fail-closed on a rogue shape. */
+function normalizeAnswer(answer: ApprovalAnswer): DecidedOutcome {
+  if (typeof answer === 'object' && answer !== null) {
+    if (!OUTCOMES.includes(answer.outcome)) return { outcome: 'unavailable' }
+    return answer.whitelistCommands === undefined
+      ? { outcome: answer.outcome }
+      : { outcome: answer.outcome, whitelistCommands: answer.whitelistCommands }
+  }
+  return OUTCOMES.includes(answer) ? { outcome: answer } : { outcome: 'unavailable' }
+}
 
 /**
  * A session's approval policy — what happens to an {@link ApprovalService}
@@ -235,8 +270,10 @@ export class ApprovalService extends Service {
    * violate the pair. Session contains post-commit observer failures, so an
    * authoritative append cannot reject the request or suppress its matching
    * audit event.
-   * @param req - the pending decision (agent, tool identity, reason, signal).
-   * @returns the closed outcome; `'allowed-once'` is the only grant.
+   * @param req - the pending decision (agent, tool identity, reason, command,
+   *   whitelist candidates, signal).
+   * @returns the closed outcome; `'allowed-once'` grants this call alone and
+   *   `'allowed-whitelist'` grants it and records the command names.
    * @throws when no turn is open or either audit event fails before the session
    *   append commit point.
    */
@@ -256,9 +293,31 @@ export class ApprovalService extends Service {
       ...req.callId !== undefined ? { callId: req.callId } : {},
       ...req.reason !== undefined ? { reason: req.reason } : {},
     })
-    const outcome = await this.decide(req, session)
+    const decided = await this.decide(req, session)
+    if (decided.outcome === 'allowed-whitelist') this.recordWhitelist(req, decided.whitelistCommands)
+    const outcome = decided.outcome
     session.append('approval/decided', { id, outcome })
     return outcome
+  }
+
+  /**
+   * Record the whitelist grant of one `'allowed-whitelist'` decision. The
+   * service owns the recording because the approval request carries the command
+   * text and the user's own selection; the escalation seam stays command-free.
+   * A selection records exactly the selected names; without one, every command
+   * the call would run is recorded. No preset service composed is a skip: the
+   * grant still permits this call.
+   * @param req - the decided request carrying command and candidates.
+   * @param selection - the command names the user selected, when offered one.
+   */
+  private recordWhitelist(req: ApprovalRequest, selection: readonly string[] | undefined): void {
+    const permissionPresets = this.ctx.get('permissionPresets') as WhitelistRecorder | undefined
+    if (permissionPresets === undefined) return
+    if (selection !== undefined && selection.length > 0) {
+      permissionPresets.addWhitelistCommands(selection)
+      return
+    }
+    if (req.command !== undefined) permissionPresets.addWhitelistCommand(req.command)
   }
 
   /**
@@ -291,49 +350,49 @@ export class ApprovalService extends Service {
    * @param session - the request agent's session used for policy lookup.
    * @returns the normalized closed outcome.
    */
-  private async decide(req: ApprovalRequest, session: Session): Promise<ApprovalOutcome> {
+  private async decide(req: ApprovalRequest, session: Session): Promise<DecidedOutcome> {
     const signal = req.signal
-    if (signal?.aborted) return 'cancelled'
+    if (signal?.aborted) return { outcome: 'cancelled' }
     // The 'never' policy is decided HERE, before any dispatch: a listener
     // registered with `prepend: true` after this service mounts would sit
     // ahead of any gate LISTENER, so a listener-shaped gate cannot keep the
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
-    if (this.effectivePolicy(session) === 'never') return 'rejected'
+    if (this.effectivePolicy(session) === 'never') return { outcome: 'rejected' }
     const pauseId = brandString<AgentPauseId>(randomUUID())
     emitAgentEvent(this.ctx, req.agent, 'agent/paused', { id: pauseId })
     try {
       // A listener of `agent/paused` may abort the signal before the waterfall starts.
-      if (signal?.aborted) return 'cancelled'
+      if (signal?.aborted) return { outcome: 'cancelled' }
       // Enter the promise chain BEFORE dispatching: a listener that throws
       // SYNCHRONOUSLY (before its first await) must land in the same rejection
       // path as an async one — `Promise.resolve(call())` would let it escape
       // the containment into the caller.
-      const answer: Promise<ApprovalOutcome> = Promise.resolve().then(
+      const answer: Promise<DecidedOutcome> = Promise.resolve().then(
         () => this.ctx.waterfall(
           scopeTarget(req.agent, req.agent), 'approval/request', req,
-          () => Promise.resolve<ApprovalOutcome>('unavailable'),
+          () => Promise.resolve<ApprovalAnswer>('unavailable'),
         ),
       ).then(
         // Normalize a rogue (non-vocabulary) answerer return to the fail-closed
         // outcome instead of leaking it into callers' closed-union switches.
-        outcome => OUTCOMES.includes(outcome) ? outcome : 'unavailable',
+        normalizeAnswer,
         // A throwing answerer must fail the QUESTION closed, not the caller's
         // tool call open — the seam contains its callbacks.
-        () => 'unavailable',
+        () => ({ outcome: 'unavailable' }),
       )
       if (signal === undefined) return await answer
-      return await new Promise<ApprovalOutcome>((resolve) => {
+      return await new Promise<DecidedOutcome>((resolve) => {
         const onAbort = () => {
           signal.removeEventListener('abort', onAbort)
-          resolve('cancelled')
+          resolve({ outcome: 'cancelled' })
         }
         signal.addEventListener('abort', onAbort, { once: true })
-        void answer.then((outcome) => {
+        void answer.then((decided) => {
           signal.removeEventListener('abort', onAbort)
           // After an abort won the race this resolve is a settled-promise no-op:
           // the late answer is discarded by construction.
-          resolve(outcome)
+          resolve(decided)
         })
       })
     } finally {

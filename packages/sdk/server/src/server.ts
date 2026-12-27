@@ -186,6 +186,9 @@ export class HarnessSdkJsonRpcServer {
         toolName: request.toolName,
         ...(request.callId === undefined ? {} : { callId: request.callId }),
         ...(request.reason === undefined ? {} : { reason: request.reason }),
+        ...(request.whitelistCandidates === undefined
+          ? {}
+          : { whitelistCandidates: request.whitelistCandidates }),
       }
       const signal = request.signal === undefined
         ? this.lifetime.signal
@@ -195,6 +198,14 @@ export class HarnessSdkJsonRpcServer {
         || (result.outcome !== 'allowed-once' && result.outcome !== 'allowed-whitelist'
           && result.outcome !== 'rejected' && result.outcome !== 'cancelled')) {
         throw new TypeError('approval/request response requires an allowed-once, allowed-whitelist, rejected, or cancelled outcome')
+      }
+      // A whitelist grant may carry the user's own selection; anything else
+      // rides the bare outcome and the service records every command.
+      const selection = 'whitelistCommands' in result && Array.isArray(result.whitelistCommands)
+        ? result.whitelistCommands
+        : undefined
+      if (result.outcome === 'allowed-whitelist' && selection !== undefined && selection.length > 0) {
+        return { outcome: result.outcome, whitelistCommands: selection }
       }
       return result.outcome
     }))

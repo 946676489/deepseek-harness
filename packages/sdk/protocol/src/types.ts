@@ -234,12 +234,23 @@ export interface ApprovalRequestParams {
   callId?: string
   /** Asker-supplied explanation, when available. */
   reason?: string
+  /**
+   * The command names the call would run that are not yet whitelisted, when
+   * the asker computed them and a whitelist service is composed; the client
+   * offers exactly these as rememberable grants.
+   */
+  whitelistCandidates?: readonly string[]
 }
 
 /** One-shot client decision; grants never persist beyond this operation. */
 export interface ApprovalRequestResult {
   /** allowed-once and allowed-whitelist permit the operation. */
   outcome: 'allowed-once' | 'allowed-whitelist' | 'rejected' | 'cancelled'
+  /**
+   * The command names the user selected under `'allowed-whitelist'`, when the
+   * client offered a selection; the service records exactly these names.
+   */
+  whitelistCommands?: readonly string[]
 }
 
 /** Requests sent by the server after the client explicitly enables them. */

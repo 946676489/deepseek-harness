@@ -186,6 +186,10 @@ export interface EscalationApprover<A = object, C = string> {
     callId: C
     reason: string
     displayReason?: { readonly en: string; readonly [locale: string]: string }
+    /** The exact command text the call would run, when the asker has one. */
+    command?: string
+    /** The un-whitelisted command names the call would run, when computed. */
+    whitelistCandidates?: readonly string[]
     signal?: AbortSignal
   }): Promise<EscalationOutcome>
 }
@@ -231,6 +235,19 @@ export interface EscalationRequest {
   effectiveMode: SandboxMode
   /** The family's noun for the escalated action in user-facing texts (`command` for bash, `operation` for fs). */
   subject: string
+  /**
+   * The exact command text the call would run, when the asker has one; the
+   * approval UI parses it into rememberable command names and the approval
+   * service records the user's selection. Absent for families without a
+   * command (e.g. filesystem operations).
+   */
+  command?: string
+  /**
+   * The command names the call would run that are not yet whitelisted, when
+   * the asker computes them; the approval UI offers exactly these as
+   * rememberable grants. Absent when no whitelist service is composed.
+   */
+  whitelistCandidates?: readonly string[]
   /**
    * The execution host the call runs on, which the prompt and the audit reason name; absent for a call on this
    * host. The approval is asked on this host either way, before the call reaches that machine.
@@ -286,6 +303,10 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
       ? `escalate sandbox to ${mode}: ${justification}`
       : `escalate sandbox to ${mode} on ${host.name} in ${host.directory}: ${justification}`,
     displayReason: escalationDisplayReason(mode, justification, host),
+    ...request.command === undefined ? {} : { command: request.command },
+    ...(request.whitelistCandidates === undefined
+      ? {}
+      : { whitelistCandidates: request.whitelistCandidates }),
     ...approval.signal ? { signal: approval.signal } : {},
   })
   switch (outcome) {

@@ -233,3 +233,42 @@
 .withRemember .actionRow { justify-content: space-between; }
 .withSubject .actions,
 .withRemember .actions { flex-wrap: wrap; }
+
+.whitelistGrant {
+  position: relative;
+}
+
+.whitelistMenu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 12px;
+  border: 0.5px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-alias-bg-base, #fff);
+  box-shadow: 0 8px 24px color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.whitelistMenuTitle {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.whitelistOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.whitelistMenuFooter {
+  display: flex;
+  justify-content: flex-end;
+}

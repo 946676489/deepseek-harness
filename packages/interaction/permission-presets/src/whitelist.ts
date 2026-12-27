@@ -15,5 +15,5 @@ export const WHITELIST_PRESET = 'whitelist'
 /** File name holding the persisted command whitelist under the DSH home. */
 export const WHITELIST_FILE_NAME = 'permission-whitelist.json'
 
-/** Schema of the persisted whitelist file: a flat list of exact command texts. */
+/** Schema of the persisted whitelist file: a flat list of argument-less command names. */
 export const whitelistFileSchema = zod.object({ commands: zod.array(zod.string()) }).strict()

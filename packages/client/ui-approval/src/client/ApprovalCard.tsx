@@ -18,7 +18,7 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
   const {
     requestKey, title, description, subject, warning, allowLabel, canAnswer,
-    onAllow, onReject, onWhitelist, remember, rejectCountdown, t,
+    onAllow, onReject, whitelist, remember, rejectCountdown, t,
   } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const Portal = props.useDocumentPortal()
@@ -59,9 +59,6 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   }
   const answerReject = useCallback(() => { answer(currentReject) }, [answer, currentReject])
   const answerAllow = useCallback(() => { answer(currentAllow) }, [answer, currentAllow])
-  const answerWhitelist = useCallback(() => {
-    if (onWhitelist !== undefined) answer(onWhitelist)
-  }, [answer, onWhitelist])
   const clearCountdown = answered ? undefined : rejectCountdown?.onClear
   let rejectLabel = t('reject')
   if (rejectCountdown !== undefined) {
@@ -113,10 +110,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
               {rejectLabel}
             </Button>
-            {onWhitelist !== undefined && (
-              <Button variant="outline" disabled={answered} onClick={answerWhitelist}>
-                {t('whitelist')}
-              </Button>
+            {whitelist !== undefined && (
+              <WhitelistGrant whitelist={whitelist} disabled={answered} onAnswer={answer} t={t} />
             )}
             <Button variant="primary" disabled={answered} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
@@ -126,4 +121,81 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       </div>
     </div>
   )
+}
+
+/**
+ * The whitelist tier's third action. No candidates renders the generic grant
+ * (the Host records every command the call runs); one candidate renders a named
+ * grant; several candidates render a multi-select menu whose confirm action
+ * records exactly the selected names.
+ */
+function WhitelistGrant(props: {
+  whitelist: NonNullable<FactoryComponentPropsOf<'conversation.approval.card'>['whitelist']>
+  disabled: boolean
+  onAnswer: (send: () => Promise<void>) => void
+  t: FactoryComponentPropsOf<'conversation.approval.card'>['t']
+}) {
+  const candidates = props.whitelist.candidates
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<readonly string[]>(candidates)
+  const confirm = useCallback((names: readonly string[]): void => {
+    props.onAnswer(() => props.whitelist.onConfirm(names))
+  }, [props.onAnswer, props.whitelist])
+  const confirmAll = useCallback(() => { confirm([]) }, [confirm])
+  const confirmSingle = useCallback(() => { confirm(candidates) }, [confirm, candidates])
+  const toggleOpen = useCallback(() => { setOpen(value => !value) }, [])
+  const confirmSelected = useCallback(() => {
+    setOpen(false)
+    confirm(selected)
+  }, [confirm, selected])
+  const toggle = useCallback((name: string): void => {
+    setSelected(previous => previous.includes(name)
+      ? previous.filter(entry => entry !== name)
+      : [...previous, name])
+  }, [])
+  if (candidates.length === 0) {
+    return (
+      <Button variant="outline" disabled={props.disabled} onClick={confirmAll}>
+        {props.t('whitelist')}
+      </Button>
+    )
+  }
+  if (candidates.length === 1) {
+    return (
+      <Button variant="outline" disabled={props.disabled} onClick={confirmSingle}>
+        {props.t('whitelist.single', { cmd: candidates[0] })}
+      </Button>
+    )
+  }
+  return (
+    <div className={css.whitelistGrant}>
+      <Button variant="outline" disabled={props.disabled} onClick={toggleOpen}>
+        {props.t('whitelist.title')}
+      </Button>
+      {open && (
+        <div className={css.whitelistMenu} role="menu">
+          <div className={css.whitelistMenuTitle}>{props.t('whitelist.title')}</div>
+          <div className={css.whitelistOptions}>
+            {candidates.map(name => (
+              <WhitelistOption key={name} name={name} checked={selected.includes(name)} onToggle={toggle} />
+            ))}
+          </div>
+          <div className={css.whitelistMenuFooter}>
+            <Button variant="primary" disabled={props.disabled || selected.length === 0} onClick={confirmSelected}>
+              {props.t('whitelist.confirm')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * One checkbox of the multi-select menu; owns the per-item toggle callback so
+ * the child component receives a stable handler.
+ */
+function WhitelistOption(props: { name: string; checked: boolean; onToggle: (name: string) => void }) {
+  const change = useCallback(() => { props.onToggle(props.name) }, [props.onToggle, props.name])
+  return <Checkbox checked={props.checked} label={props.name} onChange={change} />
 }
