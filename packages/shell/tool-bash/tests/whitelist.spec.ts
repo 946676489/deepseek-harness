@@ -203,4 +203,22 @@ describe('whitelist passthrough', () => {
     expect(ctx.permissionPresets.whitelistEntries()).toEqual(['rm -rf build'])
     expect(ctx.permissionPresets.whitelistMatches('rm -rf build')).toBe(true)
   })
+
+  it('skips the approval gate for a whitelisted command that resends escalation arguments', async () => {
+    const { ctx, bash } = await setupWhitelist()
+    const agent = await agentFor(ctx, 'whitelist')
+    ctx.permissionPresets.addWhitelistCommand('rm -rf build')
+    const prompted = vi.fn()
+    ctx.on('approval/request', () => { prompted(); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+
+    const result = await call(ctx, {
+      command: 'rm -rf build',
+      description: 'whitelisted retry with escalation arguments',
+      sandbox_permissions: 'danger-full-access',
+      justification: 'the model resends the escalation arguments it used before',
+    }, agent)
+    expect(result.isError, text(result)).toBe(false)
+    expect(prompted).not.toHaveBeenCalled()
+    expect(bash.modes).toEqual(['danger-full-access'])
+  })
 })

@@ -290,15 +290,20 @@ export function apply(ctx: Context, config: Config = {}): void {
   /**
    * Whitelist-mode passthrough: when the session runs the whitelist preset and
    * this exact command is whitelisted, the call skips confinement entirely
-   * (full permissions, no sandbox provider). Other tiers and unmatched
-   * commands keep the resolved policy unchanged.
+   * (full permissions, no sandbox provider) AND the escalation approval gate,
+   * so a retry that resends escalation arguments still passes without a prompt.
+   * Other tiers and unmatched commands keep the resolved policy unchanged.
+   * Returns the full-access policy override, or undefined when the passthrough
+   * does not apply.
    */
   const whitelistPassthrough = (
-    exec: ToolExecution, command: string, policy: SandboxExecutionPolicy | undefined,
+    exec: ToolExecution, command: string, standingPolicy: SandboxExecutionPolicy | undefined,
   ): SandboxExecutionPolicy | undefined => {
-    if (policy === undefined || permissionPresets === undefined || exec.agent === undefined) return policy
-    if (permissionPresets.current(exec.agent.session) !== WHITELIST_PRESET) return policy
-    return permissionPresets.whitelistMatches(command) ? { ...policy, mode: 'danger-full-access' } : policy
+    if (standingPolicy === undefined || permissionPresets === undefined || exec.agent === undefined) return undefined
+    if (permissionPresets.current(exec.agent.session) !== WHITELIST_PRESET) return undefined
+    return permissionPresets.whitelistMatches(command)
+      ? { ...standingPolicy, mode: 'danger-full-access' }
+      : undefined
   }
 
   /**
@@ -358,16 +363,17 @@ export function apply(ctx: Context, config: Config = {}): void {
   ) => {
     const standingPolicy = resolveSandboxPolicy(exec)
     validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
-    const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
+    const passthrough = whitelistPassthrough(exec, args.command, standingPolicy)
+    const approvedMode = passthrough === undefined
+      && args.sandbox_permissions !== undefined && args.justification !== undefined
       ? await approveBashEscalation(
         args.sandbox_permissions, args.justification, args.command, exec, standingPolicy,
         await execHostBash.escalationHost(target, exec.signal),
       )
       : undefined
-    const escalated = approvedMode === undefined
+    const resolved = passthrough ?? (approvedMode === undefined
       ? standingPolicy
-      : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
-    const resolved = whitelistPassthrough(exec, args.command, escalated)
+      : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode })
     if (args.run_in_background === true) {
       if (jobs === undefined) throw new ToolContextUnavailableError(BACKGROUND_UNAVAILABLE)
       // The caller owns cancellation until ctx.jobs commits detached ownership.
@@ -617,13 +623,14 @@ export function apply(ctx: Context, config: Config = {}): void {
         // Description is display metadata; workdir defaults to the caller's session.
         const standingPolicy = resolveSandboxPolicy(exec)
         validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
-        const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
+        const passthrough = whitelistPassthrough(exec, args.command, standingPolicy)
+        const approvedMode = passthrough === undefined
+          && args.sandbox_permissions !== undefined && args.justification !== undefined
           ? await approveBashEscalation(args.sandbox_permissions, args.justification, args.command, exec, standingPolicy)
           : undefined
-        const escalated = approvedMode === undefined
+        const policy = passthrough ?? (approvedMode === undefined
           ? standingPolicy
-          : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
-        const policy = whitelistPassthrough(exec, args.command, escalated)
+          : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode })
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         const workdir = resolveWorkdir(args.workdir, cwd)
         const dshEnv = ctx.shellEnv.collect(exec)
